@@ -43,3 +43,18 @@ test("an explicit OCR provider is never bypassed when Gemini credentials exist",
     globalThis.fetch = originalFetch;
   }
 });
+
+test("an unreadable PDF is not reported as successfully extracted text", async () => {
+  const { processDocumentOCR } = await import("../src/lib/ocr/ocr-service");
+  const localProvider: OCRProvider = {
+    name: "Local OCR",
+    recognize: async () => ({ text: "" }),
+  };
+  const result = await processDocumentOCR(
+    { fileBuffer: Buffer.from("not a valid PDF"), mimeType: "application/pdf", filename: "broken.pdf" },
+    localProvider,
+  );
+  assert.equal(result.status, "FAILED");
+  assert.equal(result.text, "");
+  assert.match(result.error || "", /No text could be extracted/);
+});

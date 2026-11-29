@@ -311,14 +311,15 @@ export async function processDocumentOCR(
         };
       }
 
-      // Completely empty or unreadable scanned PDF
+      // Do not store a placeholder as successfully extracted document text.
       return {
-        status: "COMPLETED",
-        text: "[Empty or Non-Extractable Scanned Document Content]",
+        status: "FAILED",
+        text: "",
         source: "OCR_SCANNED_PDF",
         language: lang,
         engine: activeProvider.name,
         pageCount: pdfExtract.pageCount,
+        error: "No text could be extracted from this PDF. It may be blank, unreadable, or require a different OCR provider.",
         processedAt: new Date().toISOString(),
         durationMs: Date.now() - startTime,
       };
