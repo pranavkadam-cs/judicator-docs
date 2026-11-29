@@ -163,8 +163,14 @@ async function recognizeWithFallback(
 ): Promise<{ text: string; confidence?: number; engine: string }> {
   const mode = getProviderMode();
 
-  // If mode is "auto" and primary is Gemini, attempt Gemini with graceful Tesseract fallback
-  if ((mode === "auto" || mode === "gemini") && geminiProvider) {
+  // Only use Gemini's fallback path when Gemini is the provider selected for this
+  // request. An explicitly supplied provider must never be bypassed merely because
+  // Gemini credentials happen to be present in the process environment.
+  if (
+    (mode === "auto" || mode === "gemini") &&
+    geminiProvider &&
+    primaryProvider === geminiProvider
+  ) {
     try {
       const result = await geminiProvider.recognize(imageBuffer, language);
       return { ...result, engine: geminiProvider.name };
@@ -267,8 +273,10 @@ export async function processDocumentOCR(
         }
       }
 
-      // If Gemini provider is active, it can process PDFs natively!
-      if (geminiProvider) {
+      // Gemini can process a PDF natively, but only when it is the selected
+      // provider. This prevents a local/custom OCR configuration from sending a
+      // document to an external AI service simply because credentials are set.
+      if (activeProvider === geminiProvider && geminiProvider) {
         try {
           const geminiPdfResult = await geminiProvider.recognize(input.fileBuffer, lang);
           if (geminiPdfResult.text.trim()) {

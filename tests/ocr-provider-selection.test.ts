@@ -1,0 +1,45 @@
+process.env["NODE_ENV"] = "test";
+process.env["OCR_PROVIDER"] = "auto";
+process.env["GEMINI_API_KEY"] = "test-key";
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { OCRProvider } from "../src/lib/ocr/ocr-types";
+
+test("an explicit OCR provider is never bypassed when Gemini credentials exist", async () => {
+  let geminiRequestCount = 0;
+  const originalFetch = globalThis.fetch;
+
+  globalThis.fetch = (async () => {
+    geminiRequestCount++;
+    return {
+      ok: true,
+      json: async () => ({
+        candidates: [{ content: { parts: [{ text: "Gemini must not be used" }] } }],
+      }),
+    } as Response;
+  }) as typeof fetch;
+
+  try {
+    const { processDocumentOCR } = await import("../src/lib/ocr/ocr-service");
+    const localProvider: OCRProvider = {
+      name: "Approved Local OCR",
+      recognize: async () => ({ text: "Local OCR result", confidence: 100 }),
+    };
+
+    const result = await processDocumentOCR(
+      {
+        fileBuffer: Buffer.from("image bytes"),
+        mimeType: "image/png",
+        filename: "evidence.png",
+      },
+      localProvider,
+    );
+
+    assert.equal(result.text, "Local OCR result");
+    assert.equal(result.engine, "Approved Local OCR");
+    assert.equal(geminiRequestCount, 0, "An explicit provider must keep the document local");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
