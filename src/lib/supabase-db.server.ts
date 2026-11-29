@@ -7,7 +7,6 @@
 import type { Registry } from "./dms-types";
 import {
   getSupabaseAdminClient,
-  getSupabaseClient,
   isSupabaseConfigured,
 } from "./supabase";
 
@@ -21,34 +20,17 @@ export function isSupabaseDbConfigured(): boolean {
 export async function loadRegistryFromSupabase(): Promise<Registry | null> {
   if (!isSupabaseConfigured()) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
-  if (!client) return null;
+  const client = getSupabaseAdminClient();
+  if (!client) throw new Error("Supabase requires a server-side service key.");
 
-  try {
-    const { data, error } = await client
-      .from("vigil_registry_snapshot")
-      .select("data, version, updated_at")
-      .eq("id", "active")
-      .maybeSingle();
-
-    if (error) {
-      console.warn(`[Vigil.OS] Supabase load note: ${error.message}`);
-      return null;
-    }
-
-    if (data && data.data && Array.isArray(data.data.cases)) {
-      const reg = data.data as Registry;
-      if (typeof data.version === "number" && reg.version < data.version) {
-        reg.version = data.version;
-      }
-      return reg;
-    }
-
-    return null;
-  } catch (err: any) {
-    console.warn(`[Vigil.OS] Supabase DB read error: ${err?.message || err}`);
-    return null;
-  }
+  const { data, error } = await client.from("vigil_registry_snapshot")
+    .select("data, version").eq("id", "active").maybeSingle();
+  if (error) throw new Error("Could not read the central registry.", { cause: error });
+  if (!data) return null;
+  if (!Array.isArray(data.data?.cases)) throw new Error("Invalid central registry.");
+  const reg = data.data as Registry;
+  reg.version = data.version;
+  return reg;
 }
 
 /**
@@ -132,33 +114,6 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
       }
     }
 
-    // 3. Sync Audit Events (latest 100)
-    if (reg.audit && reg.audit.length > 0) {
-      const auditRows = reg.audit.slice(0, 100).map((a) => ({
-        id: a.id,
-        at: a.at,
-        action: a.action,
-        actor_id: a.actorId,
-        actor_name: a.actor,
-        actor_badge: (reg.users.find((u) => u.id === a.actorId)?.badge) || "",
-        actor_role: a.role,
-        target_name: a.target,
-        details: a.detail,
-        sha256: a.hash,
-        metadata: {
-          targetId: a.targetId,
-          expectedHash: a.expectedHash ?? null,
-          computedHash: a.computedHash ?? null,
-          actionTaken: a.actionTaken ?? null,
-          blockchain_tx_id: a.blockchain_tx_id ?? null,
-        },
-      }));
-      try {
-        await client.from("vigil_audit_events").upsert(auditRows, { onConflict: "id" });
-      } catch {
-        // Continue
-      }
-    }
   } catch (err) {
     // Non-blocking sync error
     console.warn(`[Vigil.OS] Relational table sync notice: ${err}`);
@@ -171,7 +126,7 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
 export async function saveRegistryToSupabase(reg: Registry): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   try {

@@ -7,7 +7,6 @@ import { toast } from "sonner";
 
 type AuthCtx = {
   actor: Actor | null;
-  sessionId: string | null;
   isPending: boolean;
   login: (email: string, password: string) => Promise<boolean>;
   logout: () => Promise<void>;
@@ -21,43 +20,19 @@ export function ActorProvider({ children }: { children: ReactNode }) {
   const performLogin = useServerFn(loginFn);
   const performLogout = useServerFn(logoutFn);
 
-  const [sessionId, setSessionId] = useState<string | null>(null);
   const [actor, setActor] = useState<Actor | null>(null);
   const [isPending, setIsPending] = useState(true);
 
-  // Initialize session from localStorage
   useEffect(() => {
-    const storedSession = window.localStorage.getItem("vigil.sessionId");
-    if (storedSession) {
-      setSessionId(storedSession);
-      getSession({ data: { sessionId: storedSession } })
-        .then((res) => {
-          if (res) {
-            setActor(res);
-          } else {
-            // Expired/invalid session
-            window.localStorage.removeItem("vigil.sessionId");
-            setSessionId(null);
-          }
-        })
-        .catch(() => {
-          window.localStorage.removeItem("vigil.sessionId");
-          setSessionId(null);
-        })
-        .finally(() => {
-          setIsPending(false);
-        });
-    } else {
-      setIsPending(false);
-    }
+    window.localStorage.removeItem("vigil.sessionId");
+    getSession({ data: {} }).then(setActor).catch(() => setActor(null)).finally(() => setIsPending(false));
   }, [getSession]);
 
   async function login(email: string, password: string): Promise<boolean> {
     setIsPending(true);
     try {
       const res = await performLogin({ data: { email, password } });
-      if (res.success && res.sessionId && res.user) {
-        setSessionId(res.sessionId);
+      if (res.success && res.user) {
         const newActor: Actor = {
           id: res.user.id,
           name: res.user.name,
@@ -65,7 +40,6 @@ export function ActorProvider({ children }: { children: ReactNode }) {
           role: res.user.role,
         };
         setActor(newActor);
-        window.localStorage.setItem("vigil.sessionId", res.sessionId);
         toast.success(`Welcome back, ${res.user.name}`);
         return true;
       } else {
@@ -81,48 +55,32 @@ export function ActorProvider({ children }: { children: ReactNode }) {
   }
 
   async function logout() {
-    if (sessionId) {
-      try {
-        await performLogout({ data: { sessionId } });
-      } catch {}
-      window.localStorage.removeItem("vigil.sessionId");
-      setSessionId(null);
+    try {
+      await performLogout({ data: {} });
       setActor(null);
       toast.info("Logged out of session.");
-    }
+    } catch { toast.error("Logout failed. Please retry."); }
   }
 
-  // Demo fallback capability (Admin/dev only or general for this local demo)
   function demoSwitchRole(role: Role) {
-    // For demo purposes, we will fetch the first seeded user of this role
-    // and mock authenticate them in local state.
-    import("@/lib/seed-registry").then(async (m) => {
-      const seed = await m.buildSeedRegistry();
-      const user = seed.users.find((u) => u.role === role);
-      if (user) {
-        // Authenticate via normal flow using seed password
-        const passMap: Record<Role, string> = {
-          ADMIN: "admin123",
-          INVESTIGATOR: "invest123",
-          LEGAL_OFFICER: "legal123",
-          COURT_OFFICER: "court123",
-          VIEWER: "viewer123",
-        };
-        await login(user.email, passMap[role]);
-      }
-    });
+    if (!import.meta.env.DEV) return;
+    const accounts = {
+      ADMIN: ["admin", "admin123"], INVESTIGATOR: ["investigator", "invest123"],
+      LEGAL_OFFICER: ["legal", "legal123"], COURT_OFFICER: ["court", "court123"], VIEWER: ["viewer", "viewer123"],
+    } as const;
+    const [name, password] = accounts[role];
+    void login(`${name}@vigil.os`, password);
   }
 
   const value = useMemo<AuthCtx>(
     () => ({
       actor,
-      sessionId,
       isPending,
       login,
       logout,
       demoSwitchRole,
     }),
-    [actor, sessionId, isPending],
+    [actor, isPending],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import {
   useSnapshot,
 } from "@/components/dms/primitives";
 import {
+  logDocumentView,
   applySignature,
   verifySignatureFn,
   checkIntegrity,
@@ -96,6 +97,7 @@ function DocumentDetailsPage() {
   const reocr = useServerFn(triggerOCR);
 
   const [busy, setBusy] = useState("");
+  const [recoveryFile, setRecoveryFile] = useState<File | null>(null);
   const [copied, setCopied] = useState(false);
   const [copiedSig, setCopiedSig] = useState(false);
   const [copiedText, setCopiedText] = useState(false);
@@ -108,6 +110,11 @@ function DocumentDetailsPage() {
   const [sigVerifyResult, setSigVerifyResult] = useState<null | { valid: boolean; reason?: string; signatureId?: string | null; algorithm?: string | null; signerName?: string | null; signerBadge?: string | null; signerRole?: string | null; signedAt?: string | null; signedHash?: string | null; publicKeyFingerprint?: string | null; verifiedAt?: string }>(null);
 
   const doc = data?.documents.find((d) => d.id === docId);
+  const logView = useServerFn(logDocumentView);
+  const openedId = doc?.id;
+  useEffect(() => {
+    if (openedId) void logView({ data: { documentId: openedId } }).catch(() => toast.error("Document view could not be logged."));
+  }, [openedId, actor?.id, logView]);
   const cs = data?.cases.find((c) => c.id === doc?.caseId);
 
   const docAuditEvents = useMemo(() => {
@@ -227,13 +234,19 @@ function DocumentDetailsPage() {
     if (!doc || !actor) return;
     setBusy("restore");
     try {
-      await restore({
-        data: {
-          actor,
-          documentId: doc.id,
-        },
-      });
-      toast.success("✓ Record restored and re-sealed with authentic SHA-256 digest.");
+      let recoveryBase64: string | undefined;
+      if (recoveryFile) {
+        if (recoveryFile.size > 50 * 1024 * 1024) throw new Error("Select an original up to 50 MB.");
+        recoveryBase64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+          reader.onerror = () => reject(new Error("Could not read the original file."));
+          reader.readAsDataURL(recoveryFile);
+        });
+      }
+      await restore({ data: { actor, documentId: doc.id, recoveryBase64 } });
+      setRecoveryFile(null);
+      toast.success("✓ Original bytes restored and verified against the recorded hash.");
       await refresh();
     } catch (e: any) {
       toast.error(e.message || "Restore failed");
@@ -401,14 +414,15 @@ function DocumentDetailsPage() {
                 </p>
               </div>
             </div>
-            {(actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
+            {actor.role === "ADMIN" && (
+              <div><label className="block text-xs">Original file (optional when a recovery copy exists)<input type="file" onChange={e => setRecoveryFile(e.target.files?.[0] ?? null)} /></label>
               <button
                 onClick={handleRestoreDemo}
                 disabled={busy === "restore"}
                 className="ml-4 shrink-0 rounded-xs bg-destructive px-3 py-1.5 font-mono text-[11px] font-bold uppercase text-destructive-foreground hover:opacity-90"
               >
-                {busy === "restore" ? "Restoring…" : "Re-seal Record"}
-              </button>
+                {busy === "restore" ? "Restoring…" : "Recover original"}
+              </button></div>
             )}
           </div>
         )}
@@ -641,7 +655,7 @@ function DocumentDetailsPage() {
             </button>
 
             {/* Tamper Simulation Diagnostic Button for SIH Demonstration */}
-            {(actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
+            {actor.role === "ADMIN" && (isTampered || import.meta.env.DEV) && (
               <>
                 {!isTampered ? (
                   <button
@@ -660,7 +674,7 @@ function DocumentDetailsPage() {
                     className="flex items-center gap-1.5 rounded-sm border border-seal/40 bg-background px-4 py-2 font-mono text-[10px] font-bold uppercase tracking-wider text-seal hover:bg-seal/10 cursor-pointer"
                   >
                     <RefreshCw className="size-3.5" />
-                    {busy === "restore" ? "Restoring…" : "Re-seal Record"}
+                    {busy === "restore" ? "Restoring…" : "Recover original"}
                   </button>
                 )}
               </>

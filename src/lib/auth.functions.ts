@@ -3,6 +3,7 @@
  * ───────────────────────────────────────────────────────────── */
 
 import { createServerFn } from "@tanstack/react-start";
+import { setCookie, getCookie, deleteCookie } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { ROLES } from "./dms-types";
 
@@ -21,9 +22,9 @@ export const loginFn = createServerFn({ method: "POST" })
     if ("error" in result) {
       return { success: false as const, error: result.error };
     }
+    setCookie("vigil_session", result.sessionId, { httpOnly: true, sameSite: "strict", secure: process.env["NODE_ENV"] === "production", path: "/", maxAge: 86400 });
     return {
       success: true as const,
-      sessionId: result.sessionId,
       user: {
         id: result.user.id,
         name: result.user.name,
@@ -36,21 +37,22 @@ export const loginFn = createServerFn({ method: "POST" })
 
 export const logoutFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
-    z.object({ sessionId: z.string() }).parse(input),
+    z.object({}).parse(input),
   )
   .handler(async ({ data }) => {
     const { logoutUser } = await import("./auth.server");
-    await logoutUser(data.sessionId);
+    await logoutUser(getCookie("vigil_session") ?? "");
+    deleteCookie("vigil_session", { path: "/" });
     return { success: true };
   });
 
 export const getSessionFn = createServerFn({ method: "GET" })
   .inputValidator((input) =>
-    z.object({ sessionId: z.string().optional() }).parse(input),
+    z.object({}).parse(input),
   )
   .handler(async ({ data }) => {
     const { getCurrentUserFromSession } = await import("./auth.server");
-    const actor = await getCurrentUserFromSession(data.sessionId);
+    const actor = await getCurrentUserFromSession(getCookie("vigil_session"));
     return actor;
   });
 
@@ -58,7 +60,6 @@ export const changePasswordFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z
       .object({
-        sessionId: z.string(),
         oldPassword: z.string().min(1),
         newPassword: z.string().min(6),
       })
@@ -68,8 +69,10 @@ export const changePasswordFn = createServerFn({ method: "POST" })
     const { validateSession, changeUserPassword } = await import(
       "./auth.server"
     );
-    const session = validateSession(data.sessionId);
+    const session = validateSession(getCookie("vigil_session") ?? "");
     if (!session) throw new Error("Session expired. Please log in again.");
+    const { getCurrentUserFromSession } = await import("./auth.server");
+    if (!await getCurrentUserFromSession(session.sessionId)) throw new Error("Inactive session.");
     return changeUserPassword(
       session.userId,
       data.oldPassword,
@@ -81,7 +84,6 @@ export const createUserFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z
       .object({
-        sessionId: z.string(),
         name: z.string().min(2),
         email: z.string().email(),
         badge: z.string().min(2),
@@ -93,12 +95,12 @@ export const createUserFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { validateSession, createUser } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
-    const session = validateSession(data.sessionId);
+    const session = validateSession(getCookie("vigil_session") ?? "");
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();
     const actor = reg.users.find((u) => u.id === session.userId);
-    if (!actor) throw new Error("User not found.");
-    return createUser({
+    if (!actor?.isActive) throw new Error("User not found.");
+    const user = await createUser({
       actor: {
         id: actor.id,
         name: actor.name,
@@ -111,13 +113,13 @@ export const createUserFn = createServerFn({ method: "POST" })
       role: data.role,
       password: data.password,
     });
+    return { id: user.id };
   });
 
 export const updateUserFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z
       .object({
-        sessionId: z.string(),
         userId: z.string(),
         name: z.string().optional(),
         role: z.enum(ROLES).optional(),
@@ -128,12 +130,12 @@ export const updateUserFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { validateSession, updateUser } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
-    const session = validateSession(data.sessionId);
+    const session = validateSession(getCookie("vigil_session") ?? "");
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();
     const actor = reg.users.find((u) => u.id === session.userId);
-    if (!actor) throw new Error("User not found.");
-    return updateUser({
+    if (!actor?.isActive) throw new Error("User not found.");
+    const user = await updateUser({
       actor: {
         id: actor.id,
         name: actor.name,
@@ -145,19 +147,20 @@ export const updateUserFn = createServerFn({ method: "POST" })
       role: data.role,
       isActive: data.isActive,
     });
+    return { id: user.id };
   });
 
 export const listUsersFn = createServerFn({ method: "GET" })
   .inputValidator((input) =>
-    z.object({ sessionId: z.string() }).parse(input),
+    z.object({}).parse(input),
   )
   .handler(async ({ data }) => {
     const { validateSession } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
-    const session = validateSession(data.sessionId);
+    const session = validateSession(getCookie("vigil_session") ?? "");
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();
-    // Return users without password hashes
+    if (!reg.users.some(u => u.id === session.userId && u.isActive && u.role === "ADMIN")) throw new Error("Administrator access required.");
     return reg.users.map((u) => ({
       id: u.id,
       name: u.name,

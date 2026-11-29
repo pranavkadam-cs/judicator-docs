@@ -106,7 +106,7 @@ export function AppShell({
           </div>
 
           {/* Admin Role Switcher for Development/Demo purposes */}
-          {actor.role === "ADMIN" && (
+          {import.meta.env.DEV && actor.role === "ADMIN" && (
             <div className="border-t border-border/60 pt-3">
               <div className="flex items-center gap-1 text-muted-foreground mb-1.5">
                 <Shield className="size-3 text-caution" />

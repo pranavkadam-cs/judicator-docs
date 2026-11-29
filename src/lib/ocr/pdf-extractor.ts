@@ -4,7 +4,7 @@
  *  page images for scanned PDFs to feed into OCR.
  * ───────────────────────────────────────────────────────────── */
 
-import { PDFParse } from "pdf-parse";
+import { createRequire } from "node:module";
 
 export interface PDFExtractionResult {
   hasSelectableText: boolean;
@@ -29,6 +29,7 @@ export async function extractFromPdf(pdfBuffer: Buffer): Promise<PDFExtractionRe
 
   let parser: any = null;
   try {
+    const { PDFParse } = createRequire(import.meta.url)("pdf-parse") as typeof import("pdf-parse");
     parser = new PDFParse({ data: pdfBuffer });
     const textResult = await parser.getText();
 

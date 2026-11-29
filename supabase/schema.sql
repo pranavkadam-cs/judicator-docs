@@ -1,3 +1,4 @@
+begin;
 -- ─────────────────────────────────────────────────────────────
 --  Vigil.OS / Judicator Docs — Supabase Database & Storage Schema
 --  Run this script in your Supabase SQL Editor:
@@ -22,13 +23,10 @@ comment on table public.vigil_registry_snapshot is 'Stores atomic snapshot state
 -- Enable Row Level Security (RLS)
 alter table public.vigil_registry_snapshot enable row level security;
 
--- Permissive policy for read/write by anon and authenticated roles
-create policy "Allow all access to registry snapshot"
-    on public.vigil_registry_snapshot
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- Registry access is mediated by the application server.
+drop policy if exists "Allow all access to registry snapshot" on public.vigil_registry_snapshot;
+revoke all on public.vigil_registry_snapshot from public, anon, authenticated;
+grant select, insert, update on public.vigil_registry_snapshot to service_role;
 
 
 -- ─────────────────────────────────────────────────────────────
@@ -49,12 +47,9 @@ create table if not exists public.vigil_users (
 );
 
 alter table public.vigil_users enable row level security;
-create policy "Allow read/write access to vigil_users"
-    on public.vigil_users
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_users" on public.vigil_users;
+revoke all on public.vigil_users from public, anon, authenticated;
+grant select, insert, update on public.vigil_users to service_role;
 
 -- Cases Table
 create table if not exists public.vigil_cases (
@@ -76,12 +71,9 @@ create table if not exists public.vigil_cases (
 );
 
 alter table public.vigil_cases enable row level security;
-create policy "Allow read/write access to vigil_cases"
-    on public.vigil_cases
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_cases" on public.vigil_cases;
+revoke all on public.vigil_cases from public, anon, authenticated;
+grant select, insert, update on public.vigil_cases to service_role;
 
 -- Documents Table
 create table if not exists public.vigil_documents (
@@ -110,12 +102,9 @@ create index if not exists idx_vigil_docs_case on public.vigil_documents(case_id
 create index if not exists idx_vigil_docs_status on public.vigil_documents(status);
 
 alter table public.vigil_documents enable row level security;
-create policy "Allow read/write access to vigil_documents"
-    on public.vigil_documents
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_documents" on public.vigil_documents;
+revoke all on public.vigil_documents from public, anon, authenticated;
+grant select, insert, update on public.vigil_documents to service_role;
 
 -- Audit Events Table (Chain of Custody)
 create table if not exists public.vigil_audit_events (
@@ -142,12 +131,9 @@ create index if not exists idx_vigil_audit_doc on public.vigil_audit_events(docu
 create index if not exists idx_vigil_audit_sha256 on public.vigil_audit_events(sha256);
 
 alter table public.vigil_audit_events enable row level security;
-create policy "Allow read/write access to vigil_audit_events"
-    on public.vigil_audit_events
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_audit_events" on public.vigil_audit_events;
+revoke all on public.vigil_audit_events from public, anon, authenticated;
+grant select, insert, update on public.vigil_audit_events to service_role;
 
 -- Assets Table
 create table if not exists public.vigil_assets (
@@ -167,12 +153,9 @@ create table if not exists public.vigil_assets (
 );
 
 alter table public.vigil_assets enable row level security;
-create policy "Allow read/write access to vigil_assets"
-    on public.vigil_assets
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_assets" on public.vigil_assets;
+revoke all on public.vigil_assets from public, anon, authenticated;
+grant select, insert, update on public.vigil_assets to service_role;
 
 -- Notifications Table
 create table if not exists public.vigil_notifications (
@@ -190,12 +173,9 @@ create table if not exists public.vigil_notifications (
 create index if not exists idx_vigil_notifs_user on public.vigil_notifications(user_id, is_read);
 
 alter table public.vigil_notifications enable row level security;
-create policy "Allow read/write access to vigil_notifications"
-    on public.vigil_notifications
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+drop policy if exists "Allow read/write access to vigil_notifications" on public.vigil_notifications;
+revoke all on public.vigil_notifications from public, anon, authenticated;
+grant select, insert, update on public.vigil_notifications to service_role;
 
 
 -- ─────────────────────────────────────────────────────────────
@@ -207,31 +187,46 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values (
     'evidence-vault',
     'evidence-vault',
-    true,
+    false,
     52428800, -- 50 MB
     null       -- null = allow all MIME types
 )
 on conflict (id) do update set
-    public = true,
+    public = false,
     file_size_limit = 52428800;
 
 -- Storage RLS Policies
-create policy "Public Access to Evidence Vault Objects"
-    on storage.objects for select
-    using (bucket_id = 'evidence-vault');
+drop policy if exists "Public Access to Evidence Vault Objects" on storage.objects;
 
-create policy "Allow Upload to Evidence Vault"
-    on storage.objects for insert
-    with check (bucket_id = 'evidence-vault');
+drop policy if exists "Allow Upload to Evidence Vault" on storage.objects;
 
-create policy "Allow Update in Evidence Vault"
-    on storage.objects for update
-    using (bucket_id = 'evidence-vault');
+drop policy if exists "Allow Update in Evidence Vault" on storage.objects;
 
-create policy "Allow Delete in Evidence Vault"
-    on storage.objects for delete
-    using (bucket_id = 'evidence-vault');
+drop policy if exists "Allow Delete in Evidence Vault" on storage.objects;
 
 -- ─────────────────────────────────────────────────────────────
 -- Done! Your Supabase database and storage are configured for Vigil.OS.
 -- ─────────────────────────────────────────────────────────────
+
+revoke update, delete, truncate on public.vigil_audit_events from service_role;
+
+-- Commit new audit entries in the same transaction as the registry revision.
+create or replace function public.vigil_archive_events() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+  if tg_op = 'UPDATE' and new.version <= old.version then
+    raise exception 'Stale registry revision';
+  end if;
+  insert into public.vigil_audit_events
+    (id, at, action, actor_id, actor_name, actor_badge, actor_role, target_name, details, sha256, metadata)
+  select e->>'id', (e->>'at')::timestamptz, e->>'action', e->>'actorId', e->>'actor', '',
+    e->>'role', e->>'target', e->>'detail', e->>'hash', e
+  from jsonb_array_elements(coalesce(new.data->'audit', '[]'::jsonb)) e
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+drop trigger if exists vigil_archive_events on public.vigil_registry_snapshot;
+create trigger vigil_archive_events after insert or update on public.vigil_registry_snapshot
+for each row execute function public.vigil_archive_events();
+commit;

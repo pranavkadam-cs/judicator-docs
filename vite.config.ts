@@ -1,4 +1,4 @@
-import { defineConfig as viteDefineConfig, loadEnv, mergeConfig } from "vite";
+import { defineConfig as viteDefineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import tsconfigPaths from "vite-tsconfig-paths";
@@ -33,11 +33,11 @@ export default viteDefineConfig(({ command, mode }) => {
     }),
   );
 
-  // Nitro for production builds (Cloudflare Module target)
+  // Evidence, signing keys and the registry require a persistent Node host.
   if (command === "build") {
     plugins.push(
       nitro({
-        defaultPreset: "cloudflare-module",
+        preset: "node-server",
       }),
     );
   }
@@ -45,15 +45,8 @@ export default viteDefineConfig(({ command, mode }) => {
   // React plugin
   plugins.push(react());
 
-  // Load VITE_* env variables
-  const loadedEnv = loadEnv(mode, process.cwd(), "VITE_");
-  const envDefine: Record<string, string> = {};
-  for (const [key, value] of Object.entries(loadedEnv)) {
-    envDefine[`import.meta.env.${key}`] = JSON.stringify(value);
-  }
-
   return {
-    define: envDefine,
+    envPrefix: ["VITE_ETH_NETWORK", "VITE_CHAIN_ID", "VITE_CONTRACT_ADDRESS"],
     css: { transformer: "lightningcss" },
     resolve: {
       alias: { "@": `${process.cwd()}/src` },

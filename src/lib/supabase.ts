@@ -111,7 +111,7 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
     return cachedAdminClient;
   }
 
-  return getSupabaseClient();
+  return null;
 }
 
 export interface SupabaseHealthCheckResult {

@@ -6,6 +6,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   useNavigate,
   HeadContent,
   Scripts,
@@ -16,6 +17,7 @@ import { Toaster } from "sonner";
 import appCss from "../styles.css?url";
 import { reportRuntimeError } from "../lib/error-reporting";
 import { ActorProvider, useActor } from "../components/dms/actor";
+import { LoadingScreen } from "../components/dms/loading-screen";
 
 function NotFoundComponent() {
   return (
@@ -133,23 +135,27 @@ function RootComponent() {
 
 function AppContent() {
   const { actor, isPending } = useActor();
-  const router = useRouter();
   const navigate = useNavigate();
-  const pathname = router.state.location.pathname;
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const changingPage = useRouterState({
+    select: (state) =>
+      state.status === "pending" && state.location.pathname !== state.resolvedLocation?.pathname,
+  });
+  const needsLogin = !actor && pathname !== "/login";
+  const pending = isPending || needsLogin || changingPage;
 
   useEffect(() => {
-    if (!isPending && !actor && pathname !== "/login") {
+    if (!isPending && needsLogin) {
       void navigate({ to: "/login" });
     }
-  }, [actor, isPending, pathname, navigate]);
+  }, [isPending, needsLogin, navigate]);
 
-  if (isPending) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-background font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-        Loading Vigil.OS secure docket...
+  return (
+    <>
+      <LoadingScreen key={pathname} pending={pending} />
+      <div inert={pending}>
+        {!needsLogin && <Outlet />}
       </div>
-    );
-  }
-
-  return <Outlet />;
+    </>
+  );
 }

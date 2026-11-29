@@ -9,6 +9,7 @@ import {
   verifyStoredDocumentIntegrity,
   simulateTamperDocument,
   restoreDocumentFile,
+  advanceAsset, createAsset, getSnapshot, shareDocument, revokeShare,
   createCase,
 } from "../src/lib/dms.server";
 import { saveLocalFile, readLocalFile, deleteLocalFile } from "../src/lib/storage.server";
@@ -170,12 +171,25 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
     assert.equal(verifyRes.document.status, "TAMPER_ALERT");
     assert.notEqual(verifyRes.expected, verifyRes.computed);
 
+    await assert.rejects(registerDocument({ actor: investigatorActor, caseId: testCaseId,
+      documentId: docRes.document.id, name: "Ballistics Record", category: "Evidence Record",
+      classification: "CONFIDENTIAL", hash: "", size: 3, note: "", tags: [],
+      fileBase64: Buffer.from("new").toString("base64") }), /locked due to a tamper alert/);
+
     // Restore file and verify re-seal works
     const restoreRes = await restoreDocumentFile({
       actor: adminActor,
       documentId: docRes.document.id,
     });
     assert.equal(restoreRes.success, true);
+    assert.equal(restoreRes.newHash, hash);
+    await deleteLocalFile(`recovery/${hash}`);
+    await assert.rejects(restoreDocumentFile({ actor: adminActor, documentId: docRes.document.id }), /No verified original/);
+    await assert.rejects(restoreDocumentFile({ actor: adminActor, documentId: docRes.document.id,
+      recoveryBase64: Buffer.from("different bytes").toString("base64") }), /No verified original/);
+    await restoreDocumentFile({ actor: adminActor, documentId: docRes.document.id, recoveryBase64: Buffer.from(content).toString("base64") });
+    const recovered = await downloadDocumentWithIntegrity({ actor: investigatorActor, documentId: docRes.document.id });
+    assert.equal(Buffer.from(recovered.base64Content, "base64").toString(), content);
   });
 
   test("TEST 6: Wrong/missing stored hash → download is not silently trusted", async () => {
@@ -314,6 +328,47 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
     assert.ok(uploadRes.document.id);
     assert.equal(uploadRes.document.category, "Judgment");
     assert.equal(uploadRes.document.status, "DRAFT");
+  });
+
+  test("Only current grants reveal an unassigned document, with separate download permission", async () => {
+    const { documentAccess } = await import("../src/lib/access-policy");
+    const { loadRegistry } = await import("../src/lib/registry.server");
+    const file = await createCase({ actor: adminActor, caseNumber: "TEST-SHARE", title: "Share test case", summary: "", jurisdiction: "Test", statute: "", classification: "RESTRICTED", priority: "LOW", assignedOfficerIds: [] });
+    const { document } = await registerDocument({ actor: adminActor, caseId: file.id,
+      name: "Scoped record", category: "Legal Notice", classification: "RESTRICTED",
+      hash: "", size: 4, tags: [], note: "", fileBase64: Buffer.from("test").toString("base64") });
+    const visible = async () => (await getSnapshot(viewerActor)).documents.some(d => d.id === document.id);
+    assert.equal(await visible(), false);
+    const grant = { actor: adminActor, documentId: document.id, sharedWithUserId: viewerActor.id,
+      permissions: ["VIEW" as const], expiresAt: null };
+    await shareDocument({ ...grant, expiresAt: "2020-01-01T00:00:00Z" });
+    assert.equal(await visible(), false);
+    const share = await shareDocument(grant);
+    assert.equal(await visible(), true);
+    assert.equal(documentAccess(await loadRegistry(), viewerActor, document, "download"), false);
+    const registry = structuredClone(await loadRegistry());
+    assert.equal(documentAccess({ ...registry, shares: [] }, viewerActor, { ...document, createdById: viewerActor.id }, "view"), false, "A former case member cannot rely on being the uploader");
+    registry.cases.find(c => c.id === file.id)!.classification = "SECRET";
+    assert.equal(documentAccess(registry, viewerActor, document, "view"), false, "A grant cannot bypass case classification");
+    registry.cases = registry.cases.filter(c => c.id !== file.id);
+    assert.equal(documentAccess(registry, viewerActor, document, "view"), false, "Orphaned documents fail closed");
+    await revokeShare({ actor: adminActor, shareId: share.id });
+    assert.equal(await visible(), false);
+  });
+
+  test("Asset custody, servicing and retirement preserve ordered history", async () => {
+    const tag = crypto.randomUUID();
+    const asset = await createAsset({ actor: investigatorActor, tag, serial: tag, name: "Radio", station: "Station A", category: "RADIO" });
+    const move = (status: typeof asset.status, assignedTo = "") => advanceAsset({ actor: investigatorActor, assetId: asset.id, status, assignedTo, note: "" });
+    await assert.rejects(move("ISSUED"), /custodian/);
+    await move("ISSUED", "Officer A");
+    await move("RETURNED");
+    await move("MAINTENANCE");
+    await move("IN_SERVICE");
+    await move("RETIRED");
+    await assert.rejects(move("ISSUED", "Officer B"), /transition/);
+    assert.deepEqual(asset.events.map(e => e.action), ["ACQUIRED","ISSUED","RETURNED","MAINTENANCE","IN_SERVICE","RETIRED"]);
+    assert.match(asset.events[1]!.note, /Officer A/);
   });
 
   test("TEST 11: Google Cloud Storage configuration and upload subsystem", async () => {

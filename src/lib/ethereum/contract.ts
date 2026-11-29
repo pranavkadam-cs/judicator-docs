@@ -18,6 +18,28 @@ export const DOCUMENT_NOTARY_ABI = [
     ],
     outputs: [],
   },
+  {
+    name: "grantDocumentAccess",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "sha256Hash",   type: "bytes32" },
+      { name: "recipient",    type: "address" },
+      { name: "permissions",  type: "uint8"   },
+      { name: "validUntil",   type: "uint256" },
+    ],
+    outputs: [],
+  },
+  {
+    name: "revokeDocumentAccess",
+    type: "function",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "sha256Hash", type: "bytes32" },
+      { name: "recipient",  type: "address" },
+    ],
+    outputs: [],
+  },
   // Read
   {
     name: "verify",
@@ -58,6 +80,34 @@ export const DOCUMENT_NOTARY_ABI = [
     ],
     outputs: [{ name: "", type: "bytes32[]" }],
   },
+  {
+    name: "hasValidAccess",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "sha256Hash",         type: "bytes32" },
+      { name: "recipient",          type: "address" },
+      { name: "requiredPermission", type: "uint8"   },
+    ],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    name: "getAccessGrant",
+    type: "function",
+    stateMutability: "view",
+    inputs: [
+      { name: "sha256Hash", type: "bytes32" },
+      { name: "recipient",  type: "address" },
+    ],
+    outputs: [
+      { name: "grantee",     type: "address" },
+      { name: "permissions", type: "uint8"   },
+      { name: "validUntil",  type: "uint256" },
+      { name: "revoked",     type: "bool"    },
+      { name: "grantedBy",   type: "address" },
+      { name: "grantedAt",   type: "uint256" },
+    ],
+  },
   // Events
   {
     name: "DocumentNotarized",
@@ -68,6 +118,26 @@ export const DOCUMENT_NOTARY_ABI = [
       { name: "documentName", type: "string",  indexed: false },
       { name: "notarizedBy",  type: "address", indexed: true  },
       { name: "timestamp",    type: "uint256", indexed: false },
+    ],
+  },
+  {
+    name: "DocumentShared",
+    type: "event",
+    inputs: [
+      { name: "documentHash", type: "bytes32", indexed: true  },
+      { name: "recipient",    type: "address", indexed: true  },
+      { name: "grantedBy",    type: "address", indexed: true  },
+      { name: "permissions",  type: "uint8",   indexed: false },
+      { name: "validUntil",   type: "uint256", indexed: false },
+    ],
+  },
+  {
+    name: "ShareRevoked",
+    type: "event",
+    inputs: [
+      { name: "documentHash", type: "bytes32", indexed: true  },
+      { name: "recipient",    type: "address", indexed: true  },
+      { name: "revokedBy",    type: "address", indexed: true  },
     ],
   },
   // Errors

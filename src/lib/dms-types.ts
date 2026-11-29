@@ -289,6 +289,15 @@ export type AssetStatus =
   | "RETIRED"
   | "IMPOUNDED";
 
+export const ASSET_TRANSITIONS: Record<AssetStatus, AssetStatus[]> = {
+  IN_SERVICE: ["ISSUED", "MAINTENANCE", "IMPOUNDED", "RETIRED"],
+  ISSUED: ["RETURNED", "IMPOUNDED"],
+  RETURNED: ["IN_SERVICE", "ISSUED", "MAINTENANCE", "IMPOUNDED", "RETIRED"],
+  MAINTENANCE: ["IN_SERVICE", "RETIRED"],
+  IMPOUNDED: ["RETURNED", "RETIRED"],
+  RETIRED: [],
+};
+
 export type AssetEvent = {
   at: string;
   action: string;
@@ -327,6 +336,9 @@ export type DocumentShare = {
   expiresAt: string | null;
   createdAt: string;
   isActive: boolean;
+  blockchain_tx_id?: string | null;
+  blockchain_block?: number | null;
+  blockchain_network?: "sepolia" | "ledger" | null;
 };
 
 // ── Notifications ────────────────────────────────────────────
@@ -365,6 +377,8 @@ export type AuditAction =
   | "USER_DEACTIVATED"
   | "PASSWORD_CHANGED"
   | "DOCUMENT_UPLOADED"
+  | "REGISTRY_READ"
+  | "DOCUMENT_SEARCHED"
   | "DOCUMENT_VIEWED"
   | "DOCUMENT_DOWNLOADED"
   | "DOCUMENT_DELETED"

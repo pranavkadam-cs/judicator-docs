@@ -552,28 +552,28 @@ Vigil.OS uses Supabase as its cloud database and storage backend. To set up:
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Navigate to **SQL Editor** and run the schema from [`supabase/schema.sql`](supabase/schema.sql).
-3. Create a storage bucket named `evidence-vault` (Settings → Storage).
-4. Copy your project URL and API keys to `.env`.
+3. The schema creates a private `evidence-vault` bucket and removes the original public policies. Apply it to existing installations as well.
+4. Configure the project URL, publishable key, and server-only service key in the application environment.
 
 The schema creates:
 - `vigil_registry_snapshot` — Atomic state synchronization table
 - `vigil_users` — User accounts with password hashes
 - `vigil_cases` — Legal/forensic case dossiers
 - `vigil_documents` — Document metadata with SHA-256 hashes
-- `vigil_audit_log` — Immutable audit trail
+- `vigil_audit_events` — Append-only archive of registry events for the application role
 - Row Level Security (RLS) policies for all tables
 
 ---
 
 ## 🧪 Automated Testing
 
-The repository includes a comprehensive 23-test automated test suite covering SHA-256 integrity, tamper detection, RBAC boundaries, versioning, and the OCR engine:
+The repository includes a 25-test automated suite covering SHA-256 integrity, tamper detection, RBAC boundaries, versioning, and the OCR engine:
 
 ```bash
-# Run all 23 tests
+# Run all 25 tests
 npm test
 
-# Run only SHA-256 integrity & tamper detection tests (12 tests)
+# Run only SHA-256 integrity & tamper detection tests (14 tests)
 npm run test:integrity
 
 # Run only OCR engine tests (11 tests)
@@ -707,17 +707,22 @@ npm run dev
 ```
 Starts the Vite dev server at `http://localhost:8080`.
 
+### Production setup
+
+Use Node 24 with HTTPS and private persistent storage for `.data`. Back up the registry, evidence, recovery copies, signing keys and SQLite session database. Use one instance because the application caches the registry in process. A new production registry requires `VIGIL_ADMIN_EMAIL` and `VIGIL_ADMIN_PASSWORD` (at least 12 characters). Existing installations need an active administrator with a non-demo password.
+
 ### Production Build
 ```bash
-# Build production bundle (Cloudflare Module target via Nitro)
+# Build the Node server with Nitro
 npm run build
 
-# Preview production build locally
-npm run preview
+# Start with settings from .env
+npm start
 ```
 
-### Cloudflare Workers
-The project is configured with [Nitro](https://nitro.build/) targeting `cloudflare-module` for edge deployment. The production build outputs a Cloudflare Worker-compatible bundle.
+### Portable Windows release
+
+After building on Windows with Node 24.11.1, run `node scripts/package-windows.mjs`. The ZIP in `releases` includes the runtime, English language model and app. Extract the ZIP and double-click **Start Judicator.cmd**. See [Windows launch instructions](DOCUMENTATION/Windows-release.md). Test an archive with `node scripts/test-release.mjs <zip-path>`.
 
 ---
 
@@ -734,7 +739,7 @@ The project is configured with [Nitro](https://nitro.build/) targeting `cloudfla
 | **OCR** | Tesseract.js 7 (WASM), Google Cloud Vision, Google Gemini AI |
 | **Database** | Supabase PostgreSQL (cloud) / JSON Registry (local) |
 | **Storage** | Supabase Storage, AWS S3, Google Cloud Storage, Local Disk |
-| **Auth** | Session-based with bcrypt password hashing |
+| **Auth** | Session-based with PBKDF2 password hashing |
 | **Crypto** | SHA-256 (integrity), RSA-2048 (signatures), PKCS#1 v1.5 |
 | **Server Runtime** | Nitro (Cloudflare Module target) |
 | **Testing** | Node.js test runner via tsx |

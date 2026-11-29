@@ -37,11 +37,11 @@ export interface SepoliaVerifyResult {
   contractAddress: string;
   sha256Hash: string;
   exists: boolean;
-  documentId?: string;
-  documentName?: string;
-  notarizedBy?: string;
-  timestamp?: number;
-  timestampFormatted?: string;
+  documentId?: string | undefined;
+  documentName?: string | undefined;
+  notarizedBy?: string | undefined;
+  timestamp?: number | undefined;
+  timestampFormatted?: string | undefined;
   etherscanAddressUrl: string;
   network: string;
   chainId: number;
@@ -75,7 +75,7 @@ export async function verifyDocumentOnChainServer(
 
     const bytes32Hash = hexHashToBytes32(sha256Hash);
     const [exists, documentId, documentName, notarizedBy, timestampBig] =
-      await contract.verify(bytes32Hash);
+      await contract.getFunction("verify")(bytes32Hash);
 
     const timestampNum = Number(timestampBig);
 
@@ -115,10 +115,10 @@ export async function notarizeDocumentOnChainServer(params: {
   documentName: string;
 }): Promise<{
   success: boolean;
-  txHash?: string;
-  blockNumber?: number;
-  etherscanTxUrl?: string;
-  error?: string;
+  txHash?: string | undefined;
+  blockNumber?: number | undefined;
+  etherscanTxUrl?: string | undefined;
+  error?: string | undefined;
 }> {
   const privateKey = getPrivateKey();
   if (!privateKey) {
@@ -142,7 +142,7 @@ export async function notarizeDocumentOnChainServer(params: {
     const bytes32Hash = hexHashToBytes32(params.sha256Hash);
 
     // First check if already notarized
-    const [exists] = await contract.verify(bytes32Hash);
+    const [exists] = await contract.getFunction("verify")(bytes32Hash);
     if (exists) {
       return {
         success: false,
@@ -150,7 +150,7 @@ export async function notarizeDocumentOnChainServer(params: {
       };
     }
 
-    const tx = await contract.notarize(
+    const tx = await contract.getFunction("notarize")(
       bytes32Hash,
       params.documentId,
       params.documentName
@@ -182,8 +182,8 @@ export async function notarizeDocumentOnChainServer(params: {
 export async function getSepoliaChainStatusServer(): Promise<{
   configured: boolean;
   contractAddress: string;
-  deployerAddress?: string;
-  deployerBalanceEth?: string;
+  deployerAddress?: string | undefined;
+  deployerBalanceEth?: string | undefined;
   totalNotarized: number;
   network: string;
   chainId: number;
@@ -212,7 +212,7 @@ export async function getSepoliaChainStatusServer(): Promise<{
       deployerBalanceEth = ethers.formatEther(bal);
     }
 
-    const total = await contract.totalNotarized();
+    const total = await contract.getFunction("totalNotarized")();
     totalNotarized = Number(total);
   } catch (err) {
     console.error("[Ethereum.server] Error getting chain status:", err);

@@ -22,7 +22,9 @@ export type BlockchainEventType =
   | "DOCUMENT_SIGNED"
   | "DOCUMENT_METADATA_UPDATED"
   | "TAMPER_DETECTED"
-  | "INTEGRITY_VERIFIED";
+  | "INTEGRITY_VERIFIED"
+  | "DOCUMENT_SHARED"
+  | "SHARE_REVOKED";
 
 export type DigitalSignatureMetadata = {
   signatureHex?: string | undefined;
@@ -333,6 +335,15 @@ export async function anchorSignatureEvent(payload: Omit<AnchorPayload, "eventTy
 
 export async function anchorTamperEvent(payload: Omit<AnchorPayload, "eventType">): Promise<AnchorResult> {
   return anchorToBlockchain({ ...payload, eventType: "TAMPER_DETECTED" });
+}
+
+
+export async function anchorShareEvent(payload: Omit<AnchorPayload, "eventType">): Promise<AnchorResult> {
+  return anchorToBlockchain({ ...payload, eventType: "DOCUMENT_SHARED" });
+}
+
+export async function anchorRevokeShareEvent(payload: Omit<AnchorPayload, "eventType">): Promise<AnchorResult> {
+  return anchorToBlockchain({ ...payload, eventType: "SHARE_REVOKED" });
 }
 
 export async function anchorIntegrityVerification(payload: Omit<AnchorPayload, "eventType">): Promise<AnchorResult> {

@@ -5,17 +5,20 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
+    "start": "node --env-file-if-exists=.env .output/server/index.mjs",
+    "typecheck": "tsc --noEmit",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "tsx --test tests/integrity.test.ts tests/ocr.test.ts",
-    "test:integrity": "tsx --test tests/integrity.test.ts",
-    "test:ocr": "tsx --test tests/ocr.test.ts",
+    "test": "node scripts/test-isolated.mjs integrity ocr sessions",
+    "test:integrity": "node scripts/test-isolated.mjs integrity",
+    "test:ocr": "node scripts/test-isolated.mjs ocr",
     "contract:compile": "hardhat compile --config hardhat.config.cjs",
     "contract:deploy:sepolia": "hardhat run scripts/deploy.cjs --network sepolia --config hardhat.config.cjs",
     "contract:deploy:local": "hardhat run scripts/deploy.cjs --network hardhat --config hardhat.config.cjs",
     "test:blockchain": "hardhat run scripts/test-blockchain.cjs --network sepolia --config hardhat.config.cjs",
+    "test:blockchain:local": "hardhat run scripts/test-blockchain.cjs --network hardhat --config hardhat.config.cjs",
     "contract:verify:sepolia": "hardhat verify --network sepolia 0x8F8be67eBFC758d4423fd51c9281fc410493D348 --config hardhat.config.cjs"
   },
   "overrides": {

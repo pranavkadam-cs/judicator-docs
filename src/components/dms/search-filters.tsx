@@ -67,6 +67,7 @@ export function SearchFilters({
           {filters.query && (
             <button
               onClick={() => updateFilter("query", "")}
+              aria-label="Clear document search"
               className="absolute top-2.5 right-3.5 text-muted-foreground hover:text-foreground"
             >
               <X className="size-4" />
@@ -179,7 +180,8 @@ export function SearchFilters({
               >
                 <option value="">All OCR States</option>
                 <option value="COMPLETED">Indexed / Extracted</option>
-                <option value="PENDING">Processing / Pending</option>
+                <option value="PENDING">Pending</option>
+                <option value="PROCESSING">Processing</option>
                 <option value="FAILED">OCR Failed</option>
               </select>
             </div>

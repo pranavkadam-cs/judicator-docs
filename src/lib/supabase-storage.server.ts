@@ -7,7 +7,6 @@
 import { computeSha256 } from "./crypto.server";
 import {
   getSupabaseAdminClient,
-  getSupabaseClient,
   getSupabaseConfig,
   isSupabaseConfigured,
 } from "./supabase";
@@ -37,17 +36,18 @@ async function ensureBucketExists(): Promise<boolean> {
   const config = getSupabaseConfig();
   if (!config) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   try {
     const { data: buckets } = await client.storage.listBuckets();
-    if (buckets && buckets.some((b) => b.name === config.bucket || b.id === config.bucket)) {
-      return true;
+    const existing = buckets?.find(b => b.id === config.bucket);
+    if (existing) {
+      return !existing.public;
     }
     // Attempt to create bucket (allowedMimeTypes: null = accept any format)
     const { error } = await client.storage.createBucket(config.bucket, {
-      public: true,
+      public: false,
       fileSizeLimit: 52428800, // 50MB
       allowedMimeTypes: null,
     });
@@ -70,7 +70,7 @@ export async function uploadToSupabaseStorage(
     throw new Error("Supabase is not configured.");
   }
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) {
     throw new Error("Could not initialize Supabase client for storage upload.");
   }
@@ -80,13 +80,13 @@ export async function uploadToSupabaseStorage(
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
 
   try {
-    await ensureBucketExists();
+    if (!await ensureBucketExists()) throw new Error("Private evidence bucket required.");
 
     const { error: uploadError } = await client.storage
       .from(config.bucket)
       .upload(cleanPath, normalizedBuffer, {
         contentType: mimeType,
-        upsert: true,
+        upsert: false,
       });
 
     if (uploadError) {
@@ -100,16 +100,10 @@ export async function uploadToSupabaseStorage(
       };
     }
 
-    // Generate public or signed URL
-    const { data: publicData } = client.storage
-      .from(config.bucket)
-      .getPublicUrl(cleanPath);
-
     return {
       success: true,
       objectKey: cleanPath,
       bucket: config.bucket,
-      publicUrl: publicData?.publicUrl,
       sha256Hash,
       sizeBytes: normalizedBuffer.length,
     };
@@ -134,7 +128,7 @@ export async function downloadFromSupabaseStorage(
   const config = getSupabaseConfig();
   if (!config) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return null;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
@@ -168,7 +162,7 @@ export async function getSupabaseDownloadUrl(
   const config = getSupabaseConfig();
   if (!config) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return null;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
@@ -182,12 +176,7 @@ export async function getSupabaseDownloadUrl(
       return signedData.signedUrl;
     }
 
-    // Fall back to public URL
-    const { data: publicData } = client.storage
-      .from(config.bucket)
-      .getPublicUrl(cleanPath);
-
-    return publicData?.publicUrl || null;
+    return null;
   } catch {
     return null;
   }
@@ -202,7 +191,7 @@ export async function deleteFromSupabaseStorage(
   const config = getSupabaseConfig();
   if (!config) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");

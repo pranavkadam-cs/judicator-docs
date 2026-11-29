@@ -18,6 +18,7 @@ export interface SupabaseAuthResult {
     email: string;
     role?: Role;
     token?: string;
+    registryId?: string;
   };
   error?: string;
 }
@@ -51,7 +52,7 @@ export async function authenticateWithSupabase(
       };
     }
 
-    const appRole = ((data.user.user_metadata as Record<string, any> | undefined)?.["role"] as Role) || "VIEWER";
+    const appRole = ((data.user.app_metadata as Record<string, any> | undefined)?.["role"] as Role) || "VIEWER";
 
     return {
       success: true,
@@ -59,6 +60,7 @@ export async function authenticateWithSupabase(
         id: data.user.id,
         email: data.user.email || email,
         role: appRole,
+        registryId: data.user.app_metadata["vigil_id"],
         token: data.session?.access_token,
       },
     };
@@ -86,6 +88,8 @@ export async function syncUserToSupabaseAuth(user: User): Promise<boolean> {
       user_metadata: {
         name: user.name,
         badge: user.badge,
+      },
+      app_metadata: {
         role: user.role,
         vigil_id: user.id,
       },

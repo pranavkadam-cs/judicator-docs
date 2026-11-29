@@ -17,6 +17,14 @@ import { computeSha256 } from "./crypto.server";
 import { saveLocalFile } from "./storage.server";
 
 export async function buildSeedRegistry(): Promise<Registry> {
+  if (process.env["NODE_ENV"] === "production") {
+    const email = process.env["VIGIL_ADMIN_EMAIL"]?.trim();
+    const password = process.env["VIGIL_ADMIN_PASSWORD"];
+    if (!email || !password || password.length < 12) throw new Error("Configure VIGIL_ADMIN_EMAIL and a VIGIL_ADMIN_PASSWORD of at least 12 characters for the first administrator.");
+    return { version: 1, users: [{ id: crypto.randomUUID(), name: "Administrator", badge: "ADMIN", role: "ADMIN",
+      email, passwordHash: await hashPassword(password), isActive: true, createdAt: new Date().toISOString(), lastLoginAt: null }],
+      cases: [], assets: [], documents: [], shares: [], notifications: [], audit: [] };
+  }
   // Pre-hash all demo passwords
   const [adminHash, investHash, legalHash, courtHash, viewerHash] =
     await Promise.all([

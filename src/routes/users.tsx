@@ -15,7 +15,7 @@ export const Route = createFileRoute("/users")({
 });
 
 function UsersManagementPage() {
-  const { actor, sessionId } = useActor();
+  const { actor } = useActor();
   const createUser = useServerFn(createUserFn);
   const updateUser = useServerFn(updateUserFn);
   const listUsers = useServerFn(listUsersFn);
@@ -31,9 +31,9 @@ function UsersManagementPage() {
 
   // Query users
   const { data: users = [], refetch, isPending } = useQuery({
-    queryKey: ["admin", "users", sessionId],
-    queryFn: () => listUsers({ data: { sessionId: sessionId || "" } }),
-    enabled: !!sessionId && actor?.role === "ADMIN",
+    queryKey: ["admin", "users", actor?.id],
+    queryFn: () => listUsers({ data: {} }),
+    enabled: actor?.role === "ADMIN",
   });
 
   // Mutations
@@ -41,7 +41,6 @@ function UsersManagementPage() {
     mutationFn: () =>
       createUser({
         data: {
-          sessionId: sessionId || "",
           ...form,
         },
       }),
@@ -58,7 +57,6 @@ function UsersManagementPage() {
     try {
       await updateUser({
         data: {
-          sessionId: sessionId || "",
           userId,
           isActive: !currentActive,
         },

@@ -1,3 +1,4 @@
+import { caseMember, documentAccess } from "./access-policy";
 /* ─────────────────────────────────────────────────────────────
  *  Vigil.OS — Core DMS business logic (server-only)
  * ───────────────────────────────────────────────────────────── */
@@ -24,13 +25,14 @@ import type {
   SharePermission,
 } from "./dms-types";
 import {
+  ASSET_TRANSITIONS,
   CLEARANCE,
   ROLE_PROFILE,
   canTransition,
   nextVersion,
 } from "./dms-types";
 import { loadRegistry, saveRegistry, storageMode } from "./registry.server";
-import { signDownload, signUpload } from "./s3.server";
+import { signUpload } from "./s3.server";
 
 import { computeSha256, safeCompareHashes } from "./crypto.server";
 import {
@@ -97,7 +99,7 @@ function record(
     actionTaken: options?.actionTaken ?? null,
     ipAddress: null,
   };
-  reg.audit = [event, ...reg.audit].slice(0, 1000);
+  reg.audit = [event, ...reg.audit];
   return event;
 }
 
@@ -134,18 +136,26 @@ function assertClearance(actor: Actor, classification: Classification) {
 
 // ── Snapshot ──────────────────────────────────────────────────
 
-export async function getSnapshot(actorId?: string) {
+export async function getSnapshot(actor: Actor) {
   const reg = await loadRegistry();
+  const cases = reg.cases.filter(c => caseMember(actor, c));
+  const documents = reg.documents.filter(d => documentAccess(reg, actor, d));
+  const visible = new Set([...cases, ...documents].map(item => item.id));
+  if (documents.length) {
+    record(reg, actor, "REGISTRY_READ", "Document register", actor.id,
+      `Returned revisions: ${documents.map(d => d.id + "@" + d.currentVersion).join(", ")}`);
+    await saveRegistry(reg);
+  }
   return {
     storage: storageMode(),
-    cases: reg.cases,
-    documents: reg.documents,
+    cases,
+    documents,
     assets: reg.assets,
-    shares: reg.shares,
-    notifications: actorId
-      ? reg.notifications.filter((n) => n.userId === actorId)
+    shares: reg.shares.filter(s => visible.has(s.documentId) && (actor.role === "ADMIN" || s.sharedByUserId === actor.id || s.sharedWithUserId === actor.id)),
+    notifications: actor.id
+      ? reg.notifications.filter((n) => n.userId === actor.id && (!n.linkedEntityId || visible.has(n.linkedEntityId)))
       : [],
-    audit: reg.audit,
+    audit: reg.audit.filter(e => actor.role === "ADMIN" || visible.has(e.targetId)),
     users: reg.users.map((u) => ({
       id: u.id,
       name: u.name,
@@ -157,6 +167,20 @@ export async function getSnapshot(actorId?: string) {
       lastLoginAt: u.lastLoginAt,
     })),
   };
+}
+
+export async function recordAccessDenied(actor: Actor, targetId: string, message: string) {
+  const reg = await loadRegistry();
+  record(reg, actor, "ACCESS_DENIED", "Access request", targetId, message);
+  await saveRegistry(reg);
+}
+
+export async function recordDocumentView(actor: Actor, documentId: string) {
+  const reg = await loadRegistry();
+  const doc = reg.documents.find(item => item.id === documentId);
+  if (!doc || !documentAccess(reg, actor, doc)) throw new Error("Document access denied.");
+  record(reg, actor, "DOCUMENT_VIEWED", doc.name, doc.id, `Opened revision ${doc.currentVersion}.`);
+  await saveRegistry(reg);
 }
 
 // ── Case Management ──────────────────────────────────────────
@@ -304,13 +328,20 @@ export async function registerDocument(input: {
   const existing = input.documentId
     ? reg.documents.find((d) => d.id === input.documentId)
     : undefined;
+  if (input.documentId && (!existing || existing.caseId !== input.caseId))
+    throw new Error("Document not found in this case.");
+  const assertNoTamper = () => {
+    if (existing && (existing.status === "TAMPER_ALERT" || existing.versions.some(v => v.integrity_status === "TAMPER_ALERT")))
+      throw new Error("Document is locked due to a tamper alert. Resolve the alert before filing a revision.");
+  };
+  assertNoTamper();
   const version = existing
     ? nextVersion(existing.currentVersion)
     : "v1.0.0";
   const refId =
     existing?.refId ??
     `${input.category.slice(0, 3).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
-  const objectKey = `vigil/cases/${input.caseId}/${refId}-${version}`;
+  const objectKey = `vigil/cases/${input.caseId}/${crypto.randomUUID()}-${version}`;
   const now = new Date().toISOString();
 
   // Process file payload & calculate authoritative server-side SHA-256
@@ -337,7 +368,7 @@ export async function registerDocument(input: {
       `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
       `%%EOF\n`;
     fileBuffer = Buffer.from(placeholder);
-    computedServerHash = input.hash || computeSha256(fileBuffer);
+    computedServerHash = computeSha256(fileBuffer);
   }
 
   // Authoritative hash is the calculated server hash
@@ -347,6 +378,7 @@ export async function registerDocument(input: {
   const finalSize = fileBuffer.length;
 
   // Persist original file to local storage (before OCR, ensuring forensic custody)
+  await saveLocalFile(`recovery/${authoritativeHash}`, fileBuffer);
   await saveLocalFile(objectKey, fileBuffer);
 
   // Persist case file to Supabase Storage Vault
@@ -358,6 +390,7 @@ export async function registerDocument(input: {
         fileBuffer,
         mimeType,
       );
+      if (!sbResult.success) throw new Error("Private vault upload failed.");
       if (sbResult.success) {
         supabaseUpload = {
           fileUri: sbResult.publicUrl || sbResult.signedUrl,
@@ -365,7 +398,7 @@ export async function registerDocument(input: {
         };
       }
     } catch (sbErr: any) {
-      console.warn(`[Vigil.OS] Supabase Storage upload note: ${sbErr.message}`);
+      throw new Error("Evidence could not be saved to the configured private vault.", { cause: sbErr });
     }
   }
 
@@ -390,7 +423,11 @@ export async function registerDocument(input: {
     }
   }
 
-  const signed = await signUpload(objectKey).catch(() => null);
+  const signed = await signUpload(objectKey);
+  if (signed) {
+    const upload = await fetch(signed.url, { method: signed.method ?? "PUT", body: new Uint8Array(fileBuffer) });
+    if (!upload.ok) throw new Error("Evidence upload failed.");
+  }
   const activeStorage = supabaseUpload
     ? "supabase"
     : cloudUpload
@@ -443,6 +480,8 @@ export async function registerDocument(input: {
   let doc: CaseDocument;
   try {
     if (existing) {
+      assertNoTamper();
+      if (nextVersion(existing.currentVersion) !== version) throw new Error("Another revision was filed. Refresh and retry.");
       existing.versions = [...existing.versions, newVersion];
       existing.currentVersion = version;
       existing.updatedAt = now;
@@ -488,7 +527,7 @@ export async function registerDocument(input: {
         currentVersion: version,
         versions: [newVersion],
         tags: input.tags,
-        sharedWith: [input.actor.role],
+        sharedWith: [],
         updatedAt: now,
         createdAt: now,
         createdById: input.actor.id,
@@ -566,8 +605,6 @@ export async function registerDocument(input: {
 
   const result = {
     document: doc,
-    uploadUrl: signed?.url ?? null,
-    uploadMethod: signed?.method ?? "PUT",
     objectKey,
     storage: storageMode(),
     sha256: authoritativeHash,
@@ -589,7 +626,7 @@ export async function registerDocument(input: {
     category: doc.category,
     classification: doc.classification,
     status: doc.status,
-    version: doc.currentVersion,
+    version,
     fileSize: finalSize,
     mimeType: input.mimeType,
     sha256Hash: authoritativeHash,
@@ -602,7 +639,7 @@ export async function registerDocument(input: {
     if (bcResult.success) {
       const reg2 = await loadRegistry();
       const d = reg2.documents.find((x) => x.id === doc.id);
-      const v = d?.versions.find((x) => x.version === doc.currentVersion);
+      const v = d?.versions.find((x) => x.version === version);
       if (v) {
         v.blockchain_tx_id = bcResult.txId;
         v.blockchain_block = bcResult.blockIndex;
@@ -625,7 +662,7 @@ export async function registerDocument(input: {
           ipAddress: null,
         },
         ...reg2.audit,
-      ].slice(0, 1000);
+      ];
       await saveRegistry(reg2);
     } else {
       console.warn(`[Vigil.OS Blockchain] Anchor failed for ${doc.id}: ${bcResult.error}`);
@@ -653,6 +690,11 @@ export async function advanceWorkflow(input: {
     throw new Error(
       `Cannot transition from ${doc.status} to ${input.newStatus}.`,
     );
+  }
+
+  if (input.newStatus === "SIGNED") {
+    await signDocument({ actor: input.actor, documentId: doc.id });
+    return doc;
   }
 
   // Only ADMIN, INVESTIGATOR, LEGAL_OFFICER can approve/reject
@@ -754,26 +796,10 @@ export async function downloadDocumentWithIntegrity(input: {
   if (!v) throw new Error("Requested revision not found.");
 
   // Retrieve stored file bytes
-  let fileBytes = await retrieveFileBytes(v.objectKey);
+  const fileBytes = await retrieveFileBytes(v.objectKey);
 
-  // If local file is missing, synthesize it and compute matching content
-  if (!fileBytes) {
-    const placeholder =
-      `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-      `Docket Reference: ${doc.refId}\n` +
-      `Title: ${doc.name}\n` +
-      `Category: ${doc.category}\n` +
-      `Classification: ${doc.classification}\n` +
-      `Revision: ${v.version}\n` +
-      `Sealed At: ${v.uploadedAt}\n` +
-      `Uploaded By: ${v.uploadedBy}\n` +
-      `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-      `%%EOF\n`;
-    fileBytes = Buffer.from(placeholder);
-    await saveLocalFile(v.objectKey, fileBytes);
-  }
+  if (!fileBytes) throw new Error("Original evidence bytes are unavailable.");
 
-  // 1. Calculate live SHA-256 digest of stored bytes on the server
   const computedHash = computeSha256(fileBytes);
   const expectedHash = v.sha256_hash || v.hash;
 
@@ -853,7 +879,7 @@ export async function downloadDocumentWithIntegrity(input: {
             ipAddress: null,
           },
           ...reg2.audit,
-        ].slice(0, 1000);
+        ];
         await saveRegistry(reg2);
       }
     }).catch(() => {});
@@ -868,7 +894,7 @@ export async function downloadDocumentWithIntegrity(input: {
   v.verification_count = (v.verification_count || 0) + 1;
   v.integrity_status = "VERIFIED";
 
-  const signed = await signDownload(v.objectKey).catch(() => null);
+
 
   record(
     reg,
@@ -927,7 +953,7 @@ export async function downloadDocumentWithIntegrity(input: {
           ipAddress: null,
         },
         ...reg2.audit,
-      ].slice(0, 1000);
+      ];
       await saveRegistry(reg2);
     }
   }).catch(() => {});
@@ -941,8 +967,8 @@ export async function downloadDocumentWithIntegrity(input: {
     mimeType: v.mimeType || "application/pdf",
     size: fileBytes.length,
     base64Content: fileBytes.toString("base64"),
-    url: signed?.url ?? null,
-    expiresIn: signed?.expires_in ?? 0,
+    url: null,
+    expiresIn: 0,
     version: v,
   };
 }
@@ -1097,6 +1123,7 @@ export async function simulateTamperDocument(input: {
 export async function restoreDocumentFile(input: {
   actor: Actor;
   documentId: string;
+  recoveryBase64?: string | undefined;
   version?: string | undefined;
 }) {
   const reg = await loadRegistry();
@@ -1108,28 +1135,17 @@ export async function restoreDocumentFile(input: {
   );
   if (!v) throw new Error("Revision not found.");
 
-  // Re-create authentic clean content
-  const cleanContent =
-    `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-    `Docket Reference: ${doc.refId}\n` +
-    `Title: ${doc.name}\n` +
-    `Category: ${doc.category}\n` +
-    `Classification: ${doc.classification}\n` +
-    `Revision: ${v.version}\n` +
-    `Sealed At: ${v.uploadedAt}\n` +
-    `Uploaded By: ${v.uploadedBy}\n` +
-    `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-    `Status: SEALED\n` +
-    `%%EOF\n`;
-  const buf = Buffer.from(cleanContent);
-  const cleanHash = computeSha256(buf);
-
-  await saveLocalFile(v.objectKey, buf);
-
-  v.hash = cleanHash;
-  v.sha256_hash = cleanHash;
+  if (input.actor.role !== "ADMIN") throw new Error("Administrator access required.");
+  const cleanHash = v.sha256_hash ?? v.hash;
+  const original = input.recoveryBase64 ? Buffer.from(input.recoveryBase64, "base64") : await readLocalFile(`recovery/${cleanHash}`);
+  if (!original || !safeCompareHashes(computeSha256(original), cleanHash)) {
+    throw new Error("No verified original is available for this revision.");
+  }
+  if (input.recoveryBase64) await saveLocalFile(`recovery/${cleanHash}`, original);
+  await saveLocalFile(v.objectKey, original);
   v.integrity_status = "VERIFIED";
-  doc.status = "SEALED";
+  v.last_verified_at = new Date().toISOString();
+  if (doc.status === "TAMPER_ALERT" && !doc.versions.some(item => item.integrity_status === "TAMPER_ALERT")) doc.status = "UNDER_REVIEW";
 
   record(
     reg,
@@ -1137,7 +1153,7 @@ export async function restoreDocumentFile(input: {
     "INTEGRITY_VERIFIED",
     doc.name,
     doc.id,
-    `Record restored and re-sealed with SHA-256 (${cleanHash.slice(0, 8)}...).`,
+    `Original bytes recovered and verified against SHA-256 (${cleanHash.slice(0, 8)}...).`,
     cleanHash,
   );
 
@@ -1186,6 +1202,8 @@ export async function signDocument(input: {
   // ── RSA-SHA256 Digital Signature ──────────────────────────
   // Creates a real cryptographic signature over the document's SHA-256 hash
   // using the signer's RSA-2048 private key.
+  const bytes = await retrieveFileBytes(v.objectKey);
+  if (!bytes || !safeCompareHashes(computeSha256(bytes), sha256Hash)) throw new Error("Cannot sign an unverified original.");
   const sigResult = createDigitalSignature(
     sha256Hash,
     input.actor.id,
@@ -1274,7 +1292,7 @@ export async function signDocument(input: {
           ipAddress: null,
         },
         ...reg2.audit,
-      ].slice(0, 1000);
+      ];
       await saveRegistry(reg2);
     }
   }).catch(() => {});
@@ -1374,6 +1392,7 @@ export async function setClassification(input: {
       "Only investigators and administrators may reclassify records.",
     );
   }
+  assertClearance(input.actor, input.classification);
   const from = doc.classification;
   doc.classification = input.classification;
   doc.updatedAt = new Date().toISOString();
@@ -1537,6 +1556,7 @@ export async function createAsset(input: {
     );
   }
   const now = new Date().toISOString();
+  if (reg.assets.some(asset => asset.tag.toLowerCase() === input.tag.trim().toLowerCase() || asset.serial.toLowerCase() === input.serial.trim().toLowerCase())) throw new Error("Asset tag or serial is already registered.");
   const asset: Asset = {
     id: id("asset"),
     tag: input.tag,
@@ -1588,10 +1608,13 @@ export async function advanceAsset(input: {
     );
   }
   const now = new Date().toISOString();
+  if (!ASSET_TRANSITIONS[asset.status].includes(input.status)) throw new Error("Invalid lifecycle transition.");
+  if (input.status === "ISSUED" && !input.assignedTo?.trim()) throw new Error("Enter the receiving custodian.");
+  const serviced = asset.status === "MAINTENANCE" && input.status === "IN_SERVICE";
   asset.status = input.status;
   if (input.assignedTo !== undefined && input.assignedTo !== "")
     asset.assignedTo = input.assignedTo;
-  if (input.status === "IN_SERVICE") asset.lastServiceAt = now;
+  if (serviced) asset.lastServiceAt = now;
   if (input.status === "RETURNED" || input.status === "RETIRED")
     asset.assignedTo = "Unassigned";
   asset.events = [
@@ -1600,7 +1623,7 @@ export async function advanceAsset(input: {
       at: now,
       action: input.status,
       actor: input.actor.name,
-      note: input.note || `Status set to ${input.status}.`,
+      note: [input.note, input.status === "ISSUED" ? `Issued to ${asset.assignedTo}` : ""].filter(Boolean).join(" · ") || `Status set to ${input.status}.`,
     },
   ];
   record(
@@ -1906,7 +1929,7 @@ export async function searchDocuments(input: {
   if (!q) return { results: [], total: 0 };
 
   const limit = input.limit || 50;
-  const actorClearance = ROLE_PROFILE[input.actor.role].clearance;
+
 
   const results: Array<{
     documentId: string;
@@ -1922,7 +1945,7 @@ export async function searchDocuments(input: {
   }> = [];
 
   for (const doc of reg.documents) {
-    if (CLEARANCE[doc.classification] > actorClearance) continue;
+    if (!documentAccess(reg, input.actor, doc)) continue;
     if (results.length >= limit) break;
 
     const currentVersion =
@@ -1965,6 +1988,9 @@ export async function searchDocuments(input: {
     }
   }
 
+  record(reg, input.actor, "DOCUMENT_SEARCHED", "Document search", input.actor.id,
+    `Returned documents: ${results.map(d => d.documentId).join(", ") || "none"}`);
+  await saveRegistry(reg);
   return { results, total: results.length };
 }
 

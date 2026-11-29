@@ -124,6 +124,42 @@
   animation: verify-stamp 0.4s var(--ease-out-expo) both;
 }
 
+.loading-scan {
+  animation: docket-scan 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes docket-scan {
+  from { transform: translateY(0.5rem); }
+  to { transform: translateY(4.4rem); }
+}
+
+/* A new pathname replays the reveal even when the route is already cached. */
+.loading-screen[data-pending="false"] {
+  pointer-events: none;
+  animation: docket-reveal 240ms ease-out 140ms both;
+}
+
+.loading-screen[data-pending="false"] .loading-scan {
+  animation-iteration-count: 1;
+}
+
+@keyframes docket-reveal {
+  from { opacity: 1; visibility: visible; }
+  to { opacity: 0; visibility: hidden; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-scan {
+    animation: none;
+    transform: translateY(3.75rem);
+  }
+
+  .loading-screen[data-pending="false"] {
+    animation: none;
+    visibility: hidden;
+  }
+}
+
 @utility label-mono {
   font-family: var(--font-code);
   font-size: 10px;

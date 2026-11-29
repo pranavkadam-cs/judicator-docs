@@ -4,7 +4,7 @@
  *  with system binary fallback support.
  * ───────────────────────────────────────────────────────────── */
 
-import { createWorker } from "tesseract.js";
+import { createRequire } from "node:module";
 import type { OCRProvider } from "./ocr-types";
 import { DEFAULT_OCR_LANGUAGE } from "./ocr-types";
 
@@ -30,6 +30,7 @@ export class TesseractProvider implements OCRProvider {
 
     try {
       // Initialize Tesseract worker for the target language
+      const { createWorker } = createRequire(import.meta.url)("tesseract.js") as typeof import("tesseract.js");
       worker = await createWorker(lang);
       const result = await worker.recognize(imageBuffer);
 

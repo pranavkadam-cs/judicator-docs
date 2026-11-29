@@ -155,9 +155,6 @@ export function IntakeForm({
         },
       });
 
-      if (result.uploadUrl) {
-        await fetch(result.uploadUrl, { method: result.uploadMethod, body: payload }).catch(() => null);
-      }
 
       if (result.ocrStatus === "COMPLETED") {
         toast.success(

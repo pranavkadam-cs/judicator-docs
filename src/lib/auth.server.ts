@@ -5,6 +5,7 @@
 
 import type { Actor, AuditAction, Role, User } from "./dms-types";
 import { loadRegistry, saveRegistry } from "./registry.server";
+import { readSession, removeSession, revokeUserSessions, storeSession } from "./session-store.server";
 
 // ── Password hashing ────────────────────────────────────────
 
@@ -69,11 +70,6 @@ export async function verifyPassword(
 
 // ── Session management ──────────────────────────────────────
 
-/** In-memory session store. Sessions survive hot-reload but not server restart. */
-const sessions = new Map<
-  string,
-  { userId: string; role: Role; expiresAt: number }
->();
 
 function generateSessionId(): string {
   return buf2hex(crypto.getRandomValues(new Uint8Array(32)).buffer as ArrayBuffer);
@@ -88,22 +84,16 @@ export type SessionData = {
 export async function createSession(userId: string, role: Role): Promise<string> {
   const sessionId = generateSessionId();
   const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-  sessions.set(sessionId, { userId, role, expiresAt });
+  storeSession(sessionId, userId, role, expiresAt);
   return sessionId;
 }
 
 export function validateSession(sessionId: string): SessionData | null {
-  const session = sessions.get(sessionId);
-  if (!session) return null;
-  if (Date.now() > session.expiresAt) {
-    sessions.delete(sessionId);
-    return null;
-  }
-  return { sessionId, userId: session.userId, role: session.role };
+  return readSession(sessionId);
 }
 
 export function destroySession(sessionId: string): void {
-  sessions.delete(sessionId);
+  removeSession(sessionId);
 }
 
 // ── Login / Logout ──────────────────────────────────────────
@@ -116,7 +106,7 @@ export async function loginUser(
   const user = reg.users.find(
     (u) => u.email.toLowerCase() === email.toLowerCase(),
   );
-  if (!user) return { error: "Invalid email or password." };
+  if (!user || (process.env["NODE_ENV"] === "production" && ["admin123", "invest123", "legal123", "court123", "viewer123"].includes(password))) return { error: "Invalid email or password." };
   if (!user.isActive) return { error: "Account has been deactivated." };
 
   let valid = await verifyPassword(password, user.passwordHash);
@@ -128,7 +118,7 @@ export async function loginUser(
       if (isSupabaseConfigured()) {
         const { authenticateWithSupabase } = await import("./supabase-auth.server");
         const sbAuth = await authenticateWithSupabase(email, password);
-        if (sbAuth.success) {
+        if (sbAuth.success && sbAuth.user?.registryId === user.id) {
           valid = true;
         }
       }
@@ -158,7 +148,7 @@ export async function loginUser(
       ipAddress: null,
     },
     ...reg.audit,
-  ].slice(0, 1000);
+  ];
 
   await saveRegistry(reg);
   return { user, sessionId };
@@ -185,7 +175,7 @@ export async function logoutUser(sessionId: string): Promise<void> {
           ipAddress: null,
         },
         ...reg.audit,
-      ].slice(0, 1000);
+      ];
       await saveRegistry(reg);
     }
     destroySession(sessionId);
@@ -225,6 +215,7 @@ export async function changeUserPassword(
   }
 
   user.passwordHash = await hashPassword(newPassword);
+  revokeUserSessions(user.id);
 
   reg.audit = [
     {
@@ -241,7 +232,7 @@ export async function changeUserPassword(
       ipAddress: null,
     },
     ...reg.audit,
-  ].slice(0, 1000);
+  ];
 
   await saveRegistry(reg);
   return { success: true };
@@ -294,7 +285,7 @@ export async function createUser(input: {
       ipAddress: null,
     },
     ...reg.audit,
-  ].slice(0, 1000);
+  ];
 
   await saveRegistry(reg);
   return user;
@@ -322,9 +313,11 @@ export async function updateUser(input: {
   if (input.role !== undefined && input.role !== user.role) {
     changes.push(`role ${user.role} → ${input.role}`);
     user.role = input.role;
+    revokeUserSessions(user.id);
   }
   if (input.isActive !== undefined && input.isActive !== user.isActive) {
     user.isActive = input.isActive;
+    revokeUserSessions(user.id);
     changes.push(input.isActive ? "reactivated" : "deactivated");
   }
 
@@ -344,7 +337,7 @@ export async function updateUser(input: {
         ipAddress: null,
       },
       ...reg.audit,
-    ].slice(0, 1000);
+    ];
     await saveRegistry(reg);
   }
 

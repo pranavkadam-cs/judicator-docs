@@ -105,7 +105,7 @@ export function LoginPage() {
           </form>
         </Panel>
 
-        <Panel className="p-4 text-center">
+        {import.meta.env.DEV && <Panel className="p-4 text-center">
           <Label className="block mb-2">Seeded Demo Credentials</Label>
           <div className="grid grid-cols-2 gap-2 text-[10px] text-muted-foreground font-mono text-left max-w-xs mx-auto">
             <div>Admin:</div>
@@ -119,7 +119,7 @@ export function LoginPage() {
             <div>Viewer:</div>
             <div>viewer@vigil.os / viewer123</div>
           </div>
-        </Panel>
+        </Panel>}
 
         <div className="text-center font-mono text-[10px] text-muted-foreground tracking-wider uppercase">
           Technology Architecture: React · TypeScript · Python · Java · Node.js

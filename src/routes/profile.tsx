@@ -14,7 +14,7 @@ export const Route = createFileRoute("/profile")({
 });
 
 function ProfilePage() {
-  const { actor, sessionId } = useActor();
+  const { actor } = useActor();
   const changePassword = useServerFn(changePasswordFn);
   const { data } = useSnapshot();
 
@@ -44,7 +44,6 @@ function ProfilePage() {
     try {
       const res = await changePassword({
         data: {
-          sessionId: sessionId || "",
           oldPassword,
           newPassword,
         },

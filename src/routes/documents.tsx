@@ -1,4 +1,4 @@
-import { createFileRoute, Link, Outlet, useMatch, useLocation, useChildMatches } from "@tanstack/react-router";
+import { createFileRoute, Link, Outlet, useMatch } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
 import { AppShell } from "@/components/dms/shell";
 import {
@@ -26,10 +26,8 @@ function DocumentsPage() {
   const { actor } = useActor();
   const { data, isPending } = useSnapshot();
 
-  const location = useLocation();
-  const childMatches = useChildMatches();
   const childMatch = useMatch({ from: "/documents/$docId", shouldThrow: false });
-  const isChildRoute = Boolean(childMatch) || childMatches.length > 0 || (location.pathname !== "/documents" && location.pathname !== "/documents/");
+  const isChildRoute = Boolean(childMatch);
 
   const [filters, setFilters] = useState<FilterState>({
     query: "",
@@ -96,7 +94,7 @@ function DocumentsPage() {
       if (filters.endDate) {
         const end = new Date(filters.endDate).getTime() + 86400000; // include full day
         const docDate = new Date(doc.updatedAt).getTime();
-        if (docDate > end) return false;
+        if (docDate >= end) return false;
       }
 
       return true;
