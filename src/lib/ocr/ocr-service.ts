@@ -216,6 +216,30 @@ export async function processDocumentOCR(
     if (isPdfFile(mimeType, filename)) {
       const pdfExtract = await extractFromPdf(input.fileBuffer);
 
+      if (pdfExtract.pages?.length) {
+        const texts: string[] = [];
+        const failed: number[] = [];
+        let usedOcr = false;
+        for (const page of pdfExtract.pages) {
+          let text = page.text;
+          if (!text && page.image) {
+            usedOcr = true;
+            try { text = (await recognizeWithFallback(page.image, lang, activeProvider)).text.trim(); } catch { /* record failure below */ }
+          }
+          if (text) texts.push(`--- Page ${page.num} ---\n${text}`);
+          else failed.push(page.num);
+        }
+        return {
+          status: failed.length ? "FAILED" : "COMPLETED",
+          text: texts.join("\n\n"),
+          source: usedOcr || failed.length ? "OCR_SCANNED_PDF" : "DIRECT_TEXT",
+          language: lang, engine: usedOcr ? activeProvider.name : "PDF Direct Text Engine",
+          pageCount: pdfExtract.pageCount, processedAt: new Date().toISOString(),
+          durationMs: Date.now() - startTime,
+          ...(failed.length ? { error: `No text could be extracted from page(s): ${failed.join(", ")}` } : {}),
+        };
+      }
+
       // If selectable text is already present, return it directly without running heavy OCR
       if (pdfExtract.hasSelectableText) {
         return {

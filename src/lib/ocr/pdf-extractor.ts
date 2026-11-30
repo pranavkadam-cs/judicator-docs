@@ -11,6 +11,7 @@ export interface PDFExtractionResult {
   text: string;
   pageCount: number;
   extractedImages?: Buffer[];
+  pages?: Array<{ num: number; text: string; image?: Buffer }>;
 }
 
 /**
@@ -32,6 +33,23 @@ export async function extractFromPdf(pdfBuffer: Buffer): Promise<PDFExtractionRe
     const { PDFParse } = createRequire(import.meta.url)("pdf-parse") as typeof import("pdf-parse");
     parser = new PDFParse({ data: pdfBuffer });
     const textResult = await parser.getText();
+
+    const pages: Array<{ num: number; text: string; image?: Buffer }> = [];
+    for (const page of textResult.pages ?? []) {
+      const text = (page.text ?? "").trim();
+      const entry: { num: number; text: string; image?: Buffer } = { num: page.num, text };
+      if (!text) {
+        try {
+          const rendered = await parser.getScreenshot({ partial: [page.num], imageBuffer: true, imageDataUrl: false, scale: 2 });
+          const data = rendered.pages?.[0]?.data;
+          if (data?.length) entry.image = Buffer.from(data);
+        } catch { /* Report an unrenderable page to the caller. */ }
+      }
+      pages.push(entry);
+    }
+    if (pages.length) {
+      return { hasSelectableText: pages.every((page) => !!page.text), text: pages.map((page) => page.text).join("\n\n"), pageCount: textResult.total, pages };
+    }
 
     const rawText = textResult?.text ?? "";
     const pageCount = textResult?.total ?? (Array.isArray(textResult?.pages) ? textResult.pages.length : 1);
