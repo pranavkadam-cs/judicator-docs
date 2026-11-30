@@ -6,6 +6,7 @@
 import type { Actor, AuditAction, Role, User } from "./dms-types";
 import { loadRegistry, saveRegistry } from "./registry.server";
 import { readSession, removeSession, revokeUserSessions, storeSession } from "./session-store.server";
+import { timingSafeEqual } from "node:crypto";
 
 // ── Password hashing ────────────────────────────────────────
 
@@ -50,7 +51,7 @@ export async function verifyPassword(
   stored: string,
 ): Promise<boolean> {
   const [saltHex, hashHex] = stored.split(":");
-  if (!saltHex || !hashHex) return false;
+  if (!saltHex || !hashHex || !/^[a-f0-9]{32}$/i.test(saltHex) || !/^[a-f0-9]{64}$/i.test(hashHex)) return false;
   const salt = hex2buf(saltHex);
   const enc = new TextEncoder();
   const keyMaterial = await crypto.subtle.importKey(
@@ -65,7 +66,7 @@ export async function verifyPassword(
     keyMaterial,
     KEY_LENGTH * 8,
   );
-  return buf2hex(derived) === hashHex;
+  return timingSafeEqual(Buffer.from(derived), Buffer.from(hashHex, "hex"));
 }
 
 // ── Session management ──────────────────────────────────────

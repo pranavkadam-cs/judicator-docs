@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const suites = process.argv.slice(2);
 for (const suite of suites) {
-  if (!["integrity", "ocr", "sessions"].includes(suite)) throw new Error("Unknown test suite.");
+  if (!["integrity", "ocr", "ocr-provider-selection", "sessions"].includes(suite)) throw new Error("Unknown test suite.");
   const directory = mkdtempSync(join(tmpdir(), "vigil-test-"));
   const env = { ...process.env, NODE_ENV: "test" };
   for (const key of Object.keys(env)) {
