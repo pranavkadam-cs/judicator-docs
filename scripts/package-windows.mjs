@@ -10,6 +10,8 @@ const stage = mkdtempSync(join(releases, "Judicator-Docs-"));
 const copy = (from, to = from) => cpSync(resolve(from), join(stage, to), { recursive: true });
 copy(".output");
 copy("eng.traineddata");
+copy("hin.traineddata");
+copy("mar.traineddata");
 copy(process.execPath, "node.exe");
 copy("DOCUMENTATION/Node-" + process.version + "-LICENSE.txt", "Node-License.txt");
 copy("scripts/start-local.mjs", "start-local.mjs");

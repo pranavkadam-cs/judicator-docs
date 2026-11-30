@@ -211,11 +211,14 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
     }
 
     // 3. Test Auth Endpoint
-    const { error: authError } = await client.auth.getSession();
-    if (!authError) {
+    const authResponse = await fetch(new URL("/auth/v1/settings", config.url), {
+      headers: { apikey: config.anonKey },
+      signal: AbortSignal.timeout(10000),
+    }).catch(() => null);
+    if (authResponse?.ok) {
       result.auth.available = true;
     } else {
-      result.auth.error = authError.message;
+      result.auth.error = authResponse ? `Auth endpoint returned HTTP ${authResponse.status}` : "Could not reach Auth endpoint";
     }
 
     result.latencyMs = Date.now() - startTime;

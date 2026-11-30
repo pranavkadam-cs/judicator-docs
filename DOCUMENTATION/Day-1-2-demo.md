@@ -8,7 +8,9 @@ Use Node 24.11.1, install the locked dependencies with `npm ci`, then run `npm t
 
 For the packaged Windows release, follow [Windows release instructions](Windows-release.md). Its first launch displays a generated administrator password; save it before closing the launcher.
 
-The bundled `eng.traineddata` enables English Tesseract OCR without downloading a language model. Select `OCR_PROVIDER=tesseract` for a local demo. Hindi and Marathi models are not bundled; those languages require appropriate language data and should be checked on the demonstration machine beforehand. Cloud OCR requires configured credentials and sends document contents to the chosen provider; use only authorized sample data.
+The bundled English, Hindi, and Marathi models enable local Tesseract OCR without downloading language data. Select `OCR_PROVIDER=tesseract` for a local demo. Run `npm run test:ocr:indic` on Windows to check Hindi and Marathi recognition. Cloud OCR requires configured credentials and sends document contents to the chosen provider; use only authorized sample data.
+
+The Hindi and Marathi models are from [Tesseract tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast), distributed under Apache License 2.0.
 
 ## Demonstration sequence
 
@@ -20,4 +22,4 @@ The bundled `eng.traineddata` enables English Tesseract OCR without downloading 
 
 Run through these steps on the actual presentation machine before the presentation. Keep sample files and a backup presentation available. Automated tests cover integrity, sessions, access checks, mixed PDF rendering, failure reporting, and local English OCR; they do not establish OCR accuracy for all document types or validate cloud services.
 
-Local registry and session storage are intended for one machine. Multi-server consistency, backup and recovery, production security review, live provider integration, and real Hindi and Marathi OCR validation remain future work.
+Local registry and session storage are intended for one machine. Multi-server consistency, backup and recovery, production security review, and live provider integration remain future work. The Indic tests use clean synthetic samples and do not guarantee accuracy on real documents.

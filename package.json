@@ -14,6 +14,7 @@
     "test": "node scripts/test-isolated.mjs integrity ocr ocr-provider-selection ocr-mixed-pdf sessions",
     "test:integrity": "node scripts/test-isolated.mjs integrity",
     "test:ocr": "node scripts/test-isolated.mjs ocr",
+    "test:ocr:indic": "tsx --test tests/ocr-indic.test.ts",
     "contract:compile": "hardhat compile --config hardhat.config.cjs",
     "contract:deploy:sepolia": "hardhat run scripts/deploy.cjs --network sepolia --config hardhat.config.cjs",
     "contract:deploy:local": "hardhat run scripts/deploy.cjs --network hardhat --config hardhat.config.cjs",
