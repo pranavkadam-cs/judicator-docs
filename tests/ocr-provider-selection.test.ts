@@ -58,3 +58,12 @@ test("an unreadable PDF is not reported as successfully extracted text", async (
   assert.equal(result.text, "");
   assert.match(result.error || "", /No text could be extracted/);
 });
+
+test("empty image OCR and empty plaintext are reported as failures", async () => {
+  const { processDocumentOCR } = await import("../src/lib/ocr/ocr-service");
+  const provider: OCRProvider = { name: "Empty OCR", recognize: async () => ({ text: "  " }) };
+  const image = await processDocumentOCR({ fileBuffer: Buffer.from("image"), mimeType: "image/png", filename: "scan.png" }, provider);
+  const text = await processDocumentOCR({ fileBuffer: Buffer.from("  "), mimeType: "text/plain", filename: "empty.txt" }, provider);
+  assert.equal(image.status, "FAILED");
+  assert.equal(text.status, "FAILED");
+});

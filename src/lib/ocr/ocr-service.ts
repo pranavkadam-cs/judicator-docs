@@ -87,7 +87,10 @@ function initProviders(): void {
       defaultProvider = tesseractProvider;
     }
   } else {
-    defaultProvider = geminiProvider || tesseractProvider;
+    defaultProvider = {
+      name: "OCR configuration error",
+      async recognize() { throw new Error(`OCR provider '${mode}' is unavailable or invalid.`); },
+    };
   }
 }
 
@@ -167,7 +170,7 @@ async function recognizeWithFallback(
   // request. An explicitly supplied provider must never be bypassed merely because
   // Gemini credentials happen to be present in the process environment.
   if (
-    (mode === "auto" || mode === "gemini") &&
+    mode === "auto" &&
     geminiProvider &&
     primaryProvider === geminiProvider
   ) {
@@ -354,7 +357,7 @@ export async function processDocumentOCR(
       const ocrRes = await recognizeWithFallback(input.fileBuffer, lang, activeProvider);
 
       return {
-        status: "COMPLETED",
+        status: ocrRes.text.trim() ? "COMPLETED" : "FAILED",
         text: ocrRes.text,
         source: "OCR_IMAGE",
         language: lang,
@@ -363,6 +366,7 @@ export async function processDocumentOCR(
         confidence: ocrRes.confidence,
         processedAt: new Date().toISOString(),
         durationMs: Date.now() - startTime,
+        ...(!ocrRes.text.trim() ? { error: "No text could be extracted from this image." } : {}),
       };
     }
 
@@ -370,7 +374,7 @@ export async function processDocumentOCR(
     if (isPlaintextFile(mimeType, filename)) {
       const text = input.fileBuffer.toString("utf-8").trim();
       return {
-        status: "COMPLETED",
+        status: text ? "COMPLETED" : "FAILED",
         text,
         source: "DIRECT_TEXT",
         language: lang,
@@ -378,6 +382,7 @@ export async function processDocumentOCR(
         pageCount: 1,
         processedAt: new Date().toISOString(),
         durationMs: Date.now() - startTime,
+        ...(!text ? { error: "The document is empty." } : {}),
       };
     }
 
