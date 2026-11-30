@@ -11,7 +11,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "node scripts/test-isolated.mjs integrity ocr ocr-provider-selection sessions",
+    "test": "node scripts/test-isolated.mjs integrity ocr ocr-provider-selection ocr-mixed-pdf sessions",
     "test:integrity": "node scripts/test-isolated.mjs integrity",
     "test:ocr": "node scripts/test-isolated.mjs ocr",
     "contract:compile": "hardhat compile --config hardhat.config.cjs",

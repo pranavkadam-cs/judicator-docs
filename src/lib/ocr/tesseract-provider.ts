@@ -5,6 +5,8 @@
  * ───────────────────────────────────────────────────────────── */
 
 import { createRequire } from "node:module";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import type { OCRProvider } from "./ocr-types";
 import { DEFAULT_OCR_LANGUAGE } from "./ocr-types";
 
@@ -31,7 +33,10 @@ export class TesseractProvider implements OCRProvider {
     try {
       // Initialize Tesseract worker for the target language
       const { createWorker } = createRequire(import.meta.url)("tesseract.js") as typeof import("tesseract.js");
-      worker = await createWorker(lang);
+      // Use a bundled uncompressed model when present (including the Windows
+      // release's English model); other languages use Tesseract's normal source.
+      const localModel = /^[a-z]{3}$/.test(lang) && existsSync(resolve(`${lang}.traineddata`));
+      worker = await createWorker(lang, 1, localModel ? { langPath: process.cwd(), gzip: false } : {});
       const result = await worker.recognize(imageBuffer);
 
       const rawText = result?.data?.text ?? "";
