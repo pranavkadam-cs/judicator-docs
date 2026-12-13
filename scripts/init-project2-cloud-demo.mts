@@ -11,14 +11,15 @@ import { getSupabaseConfig, getSupabaseAdminClient } from "../src/lib/supabase";
 import { buildSeedRegistry } from "../src/lib/seed-registry";
 import { loadRegistryFromSupabase, saveRegistryToSupabase } from "../src/lib/supabase-db.server";
 
+// Load the private .env BEFORE validating the safety guards: the default
+// runtime does not automatically expose every .env variable in process.env.
+const config = getSupabaseConfig();
 if (process.env.NODE_ENV === "production") {
   throw new Error("Demo initialization is forbidden in production mode.");
 }
 if (process.env.VIGIL_SEED_CLOUD_FROM_LOCAL === "1") {
   throw new Error("Set VIGIL_SEED_CLOUD_FROM_LOCAL=0. This command MUST NOT copy local case records to the cloud.");
 }
-
-const config = getSupabaseConfig();
 assert(config, "Supabase URL/publishable key missing. Create a private .env from .env.project2.example.");
 assert.equal(new URL(config.url).hostname, "ilkmkypizmvuxsivzada.supabase.co",
   "Refusing to initialize the wrong Supabase project.");
