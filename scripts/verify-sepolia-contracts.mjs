@@ -22,6 +22,7 @@ for (const address of reportedAddresses) {
     }
     const c = new Contract(address, [
       "function totalNotarized() view returns (uint256)",
+      "function getHashes(uint256 offset, uint256 limit) view returns (bytes32[])",
       "function owner() view returns (address)",
       "function verify(bytes32) view returns (bool exists, string documentId, string documentName, address notarizedBy, uint256 timestamp)",
     ], provider);
@@ -34,6 +35,18 @@ for (const address of reportedAddresses) {
       throw new Error("Notary contract ABI incompatible with Vigil.OS.");
     }
     console.log(`${address}: valid ABI; totalNotarized=${count.toString()}, owner=${owner}`);
+    if (count > 0n) {
+      // Verify a historical, publicly recorded Sepolia notary entry WITHOUT
+      // submitting a new transaction, connecting a wallet, or accessing evidence.
+      const recordedHashes = await c.getHashes(0n, 1n);
+      if (recordedHashes.length !== 1) throw new Error("Contract claims entries but cannot enumerate first record.");
+      const recorded = await c.verify(recordedHashes[0]);
+      if (!recorded.exists || recorded.timestamp <= 0n || !recorded.notarizedBy) {
+        throw new Error("Historical Sepolia notary record failed ABI verification.");
+      }
+      console.log(`HISTORICAL_SEPOLIA_RECORD_VERIFIED contract=${address} digest=${recordedHashes[0]} timestamp=${recorded.timestamp.toString()}`);
+      console.log("NOTE: Historical record confirms public contract data, not a new Vigil.OS transaction.");
+    }
     successes++;
   } catch (err) {
     console.log(`${address}: verification failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
