@@ -62,6 +62,11 @@ Write-Host "Local environment configured. Secrets were not uploaded to GitHub."
 Write-Host "Installing dependencies..."
 & npm install --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw "npm install failed." }
+Write-Host "Checking local environment without displaying secrets..."
+& npm run doctor:env
+if ($LASTEXITCODE -ne 0) {
+  throw "Environment check failed. Correct your private .env and rerun. Never share the values of secret variables."
+}
 Write-Host "Running OCR/integrity unit tests..."
 & npm test
 if ($LASTEXITCODE -ne 0) { throw "Existing tests failed." }
