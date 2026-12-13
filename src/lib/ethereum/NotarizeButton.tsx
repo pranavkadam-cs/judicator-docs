@@ -8,7 +8,6 @@ import {
   ExternalLink,
   AlertCircle,
   RefreshCw,
-  Zap,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -16,7 +15,7 @@ import { useNotarize } from "./useNotarize";
 import { useVerifyOnChain } from "./useVerifyOnChain";
 import { WalletButton } from "./WalletButton";
 import { etherscanTx, etherscanAddress, CONTRACT_ADDRESS, isConfigured } from "./config";
-import { notarizeOnSepoliaFn, verifyOnSepoliaFn } from "@/lib/dms.functions";
+import { verifyOnSepoliaFn } from "@/lib/dms.functions";
 import { DeployContractButton } from "./DeployContractModal";
 
 interface NotarizeButtonProps {
@@ -46,11 +45,8 @@ export function NotarizeButton({
   const { notarize, status, result, error, isLoading } = useNotarize();
   const { isNotarized, result: onChainResult, refetch, isPending: isVerifying } = useVerifyOnChain(sha256Hash);
 
-  const [relaying, setRelaying] = useState(false);
-  const [relayError, setRelayError] = useState<string | null>(null);
   const [serverVerified, setServerVerified] = useState<any | null>(null);
 
-  const serverNotarize = useServerFn(notarizeOnSepoliaFn);
   const serverVerify = useServerFn(verifyOnSepoliaFn);
 
   const lastCompletedHash = useRef<string | null>(null);
@@ -97,41 +93,6 @@ export function NotarizeButton({
       });
       // Confirmation and UI refresh are handled by the receipt effect above.
       // Broadcasting alone is NOT proof that the transaction succeeded.
-    }
-  }
-
-  async function handleServerRelayedNotarize() {
-    setRelaying(true);
-    setRelayError(null);
-    try {
-      const res = await serverNotarize({
-        data: {
-          sha256Hash,
-          documentId,
-          documentName,
-        },
-      });
-
-      if (res.success && res.txHash) {
-        toast.success("Anchored to Sepolia Blockchain!", {
-          description: `Mined in block #${res.blockNumber} (tx: ${res.txHash.slice(0, 14)}…)`,
-          action: {
-            label: "View on Etherscan",
-            onClick: () => window.open(res.etherscanTxUrl || etherscanTx(res.txHash!), "_blank"),
-          },
-        });
-        await refetch();
-        onNotarized?.();
-      } else {
-        setRelayError(res.error || "Notarization failed");
-        toast.error("Sepolia Notarization Failed", { description: res.error });
-      }
-    } catch (err: any) {
-      const msg = err?.message || "Server relayer failed";
-      setRelayError(msg);
-      toast.error("Notarization failed", { description: msg });
-    } finally {
-      setRelaying(false);
     }
   }
 
@@ -269,28 +230,12 @@ export function NotarizeButton({
         </button>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        {/* Instant server-relayed notarization (pre-funded wallet) */}
-        <button
-          id={`server-notarize-btn-${documentId}`}
-          onClick={() => void handleServerRelayedNotarize()}
-          disabled={relaying || isLoading}
-          className="flex items-center justify-center gap-1.5 rounded-sm bg-primary px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider text-primary-foreground hover:opacity-95 disabled:opacity-50 cursor-pointer shadow-xs"
-          title="Anchors hash immediately on Sepolia using funded relay wallet"
-        >
-          {relaying ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Zap className="size-3.5 fill-current" />
-          )}
-          {relaying ? "Mining on Sepolia…" : "1-Click Notarize to Sepolia"}
-        </button>
-
-        {/* MetaMask wallet notarization */}
+      <div className="space-y-2">
+        {/* Explicit wallet consent is required for every Sepolia write. */}
         <button
           id={`notarize-btn-${documentId}`}
           onClick={() => void handleMetaMaskNotarize()}
-          disabled={isLoading || !isConnected || relaying}
+          disabled={isLoading || !isConnected}
           className={cn(
             "flex items-center justify-center gap-1.5 rounded-sm border px-3 py-2 font-mono text-xs font-bold uppercase tracking-wider transition-all cursor-pointer",
             isLoading
@@ -312,17 +257,17 @@ export function NotarizeButton({
       {!isConnected && (
         <div className="flex items-center justify-between rounded-sm border border-border bg-muted/20 px-3 py-2">
           <span className="text-[10px] font-mono text-muted-foreground">
-            Want to notarize using your personal MetaMask?
+            Connect your MetaMask test wallet to approve a Sepolia transaction.
           </span>
           <WalletButton />
         </div>
       )}
 
       {/* Errors */}
-      {(error || relayError) && (
+      {error && (
         <div className="flex items-start gap-1.5 rounded-sm border border-destructive/30 bg-destructive/10 p-2.5 text-[10px] text-destructive">
           <AlertCircle className="mt-0.5 size-3 shrink-0" />
-          {error || relayError}
+          {error}
         </div>
       )}
 
