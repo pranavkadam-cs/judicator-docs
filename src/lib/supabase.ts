@@ -125,6 +125,9 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
 export interface SupabaseHealthCheckResult {
   configured: boolean;
   connected: boolean;
+  // Infrastructure can be connected while no active cloud registry exists.
+  // In that situation new document uploads are not yet cloud-ready.
+  registryInitialized: boolean;
   latencyMs: number;
   url?: string;
   bucket?: string;
@@ -156,6 +159,7 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
     return {
       configured: false,
       connected: false,
+      registryInitialized: false,
       latencyMs: 0,
       database: { available: false, tablesFound: false, error: "Credentials not provided in .env" },
       storage: { available: false, bucketFound: false, error: "Credentials not provided in .env" },
@@ -169,6 +173,7 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
     return {
       configured: false,
       connected: false,
+      registryInitialized: false,
       latencyMs: 0,
       database: { available: false, tablesFound: false, error: "Server-only Supabase secret is missing" },
       storage: { available: false, bucketFound: false, error: "Server-only Supabase secret is missing" },
@@ -181,6 +186,7 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
   const result: SupabaseHealthCheckResult = {
     configured: true,
     connected: false,
+    registryInitialized: false,
     latencyMs: 0,
     url: config.url,
     bucket: config.bucket,
@@ -192,14 +198,16 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
 
   try {
     // 1. Test Database
-    const { data: dbData, error: dbError } = await client
+    const { data: activeSnapshot, error: dbError } = await client
       .from("vigil_registry_snapshot")
       .select("id, version, updated_at")
-      .limit(1);
+      .eq("id", "active")
+      .maybeSingle();
 
     if (!dbError) {
       result.database.available = true;
       result.database.tablesFound = true;
+      result.registryInitialized = Boolean(activeSnapshot);
     } else {
       // Table might not exist yet if schema hasn't been run, but DB itself is responding
       result.database.error = dbError.message;
@@ -228,9 +236,11 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
 
     result.latencyMs = Date.now() - startTime;
     result.connected = result.database.tablesFound && result.storage.bucketFound;
-    result.details = result.connected
-      ? `Verified private Supabase database + evidence bucket (${result.latencyMs}ms).`
-      : "Incomplete Supabase integration: server DB and private bucket must both be accessible.";
+    result.details = !result.connected
+      ? "Incomplete Supabase integration: server DB and private bucket must both be accessible."
+      : !result.registryInitialized
+      ? "Supabase database and private bucket reachable, but no active registry exists. Run npm run cloud:init:demo for a new DEMO registry (never imports local evidence), then restart with VIGIL_REQUIRE_CLOUD=1."
+      : `Cloud uploads ready: private Supabase database, active registry and evidence bucket verified (${result.latencyMs}ms).`;
 
     return result;
   } catch (err: any) {
