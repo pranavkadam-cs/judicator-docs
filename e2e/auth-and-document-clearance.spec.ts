@@ -51,5 +51,10 @@ test("viewer is denied confidential dossier metadata", async ({ page }) => {
   await page.goto("/cases");
   await expect(page.getByRole("heading", { name: /Operation Silver Spoke/i })).toHaveCount(0);
   await page.goto("/documents");
-  await expect(page.getByRole("heading", { name: "Sealed Document Registry" })).toBeVisible();
+  try {
+    await expect(page.getByRole("heading", { name: "Sealed Document Registry" })).toBeVisible();
+  } catch (error) {
+    const body = await page.locator("body").innerText();
+    throw new Error("Viewer registry not displayed. URL: " + page.url() + " Body: " + body.slice(0, 2000) + " Cause: " + String(error));
+  }
 });
