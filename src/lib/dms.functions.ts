@@ -22,6 +22,19 @@ async function requireServerActor() {
   return actor;
 }
 
+/** Limit ledger events to records visible at the caller's real clearance. */
+async function allowedDocumentIds(role: (typeof ROLES)[number]) {
+  const { loadRegistry } = await import("./registry.server");
+  const { canRead } = await import("./dms-types");
+  const registry = await loadRegistry();
+  const accessibleCases = new Set(
+    registry.cases.filter(c => canRead(role, c.classification)).map(c => c.id),
+  );
+  return new Set(registry.documents
+    .filter(d => accessibleCases.has(d.caseId) && canRead(role, d.classification))
+    .map(d => d.id));
+}
+
 const actorSchema = z.object({
   id: z.string(),
   name: z.string().min(1),
@@ -551,11 +564,15 @@ export const getBlockchainLedgerFn = createServerFn({ method: "GET" })
       if (claimed.id !== authenticated.id) throw new Error("Actor identity mismatch.");
       Object.assign(claimed, authenticated);
     }
-    const { getBlockchainLedger, getTransactionsForDocument, verifyFullChain } =
-      await import("./blockchain.server");
-    const ledger = data.documentId
-      ? { ...(await getBlockchainLedger()), transactions: await getTransactionsForDocument(data.documentId) }
-      : await getBlockchainLedger();
+    const { getBlockchainLedger, verifyFullChain } = await import("./blockchain.server");
+    const allowed = await allowedDocumentIds(authenticated.role);
+    const full = await getBlockchainLedger();
+    const ledger = {
+      ...full,
+      transactions: full.transactions.filter(event =>
+        allowed.has(event.documentId) &&
+        (!data.documentId || event.documentId === data.documentId)),
+    };
     const chainStatus = await verifyFullChain();
     return { ledger, chainStatus };
   });
@@ -573,7 +590,8 @@ export const verifyBlockchainEntryFn = createServerFn({ method: "POST" })
     }
     const { verifyLedgerEntry } = await import("./blockchain.server");
     const result = await verifyLedgerEntry(data.txId);
-    if (!result) throw new Error("Transaction not found in the ledger.");
+    const allowed = await allowedDocumentIds(authenticated.role);
+    if (!result || !allowed.has(result.transaction.documentId)) throw new Error("Transaction unavailable.");
     return result;
   });
 
