@@ -44,14 +44,20 @@ export interface SupabaseConfig {
 export function getSupabaseConfig(): SupabaseConfig | null {
   loadEnv();
   const url = process.env["SUPABASE_URL"] || "";
-  // Support both canonical key names and Supabase CLI generated names
-  const anonKey =
-    process.env["SUPABASE_ANON_KEY"] ||
-    process.env["SUPABASE_PUBLISHABLE_KEY"] ||
-    "";
-  const serviceRoleKey =
-    process.env["SUPABASE_SERVICE_ROLE_KEY"] ||
-    process.env["SUPABASE_SECRET_KEY"];
+  // Prefer current credentials. An old compatibility alias must NEVER
+  // override a rotated server secret or silently select another project.
+  const modernPublic = process.env["SUPABASE_PUBLISHABLE_KEY"]?.trim();
+  const legacyPublic = process.env["SUPABASE_ANON_KEY"]?.trim();
+  const modernSecret = process.env["SUPABASE_SECRET_KEY"]?.trim();
+  const legacySecret = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();
+  if (modernPublic && legacyPublic && modernPublic !== legacyPublic) {
+    throw new Error("SUPABASE_PUBLISHABLE_KEY conflicts with SUPABASE_ANON_KEY. Remove the stale alias.");
+  }
+  if (modernSecret && legacySecret && modernSecret !== legacySecret) {
+    throw new Error("SUPABASE_SECRET_KEY conflicts with SUPABASE_SERVICE_ROLE_KEY. Remove the stale alias.");
+  }
+  const anonKey = modernPublic || legacyPublic || "";
+  const serviceRoleKey = modernSecret || legacySecret;
   const bucket = process.env["SUPABASE_STORAGE_BUCKET"] || "evidence-vault";
 
   if (!url || !anonKey || url.includes("your-project") || anonKey.includes("your-supabase")) {
