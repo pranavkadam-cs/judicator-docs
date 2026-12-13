@@ -6,6 +6,7 @@
 import "dotenv/config";
 import { ethers } from "ethers";
 import { hexHashToBytes32, DOCUMENT_NOTARY_ABI, privacySafeNotaryMetadata } from "./contract";
+import { resolveSepoliaNotaryAddress, ZERO_CONTRACT_ADDRESS } from "./known-contracts";
 
 function getRpcUrl(): string {
   return (
@@ -17,10 +18,14 @@ function getRpcUrl(): string {
 }
 
 function getContractAddress(): string {
-  return (
-    process.env["VITE_CONTRACT_ADDRESS"] ||
-    ""
-  );
+  // Server verification must use the same effective Sepolia contract as the UI.
+  // A blank .env field is not evidence that the contract is undeployed.
+  if (process.env["VITE_ETH_NETWORK"] &&
+      process.env["VITE_ETH_NETWORK"] !== "sepolia") {
+    return "";
+  }
+  const address = resolveSepoliaNotaryAddress(process.env["VITE_CONTRACT_ADDRESS"]);
+  return address === ZERO_CONTRACT_ADDRESS ? "" : address;
 }
 
 function getPrivateKey(): string | undefined {
