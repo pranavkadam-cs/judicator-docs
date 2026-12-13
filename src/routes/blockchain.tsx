@@ -29,7 +29,6 @@ import {
 import { cn } from "@/lib/utils";
 import { WalletButton } from "@/lib/ethereum/WalletButton";
 import { NotarizeButton } from "@/lib/ethereum/NotarizeButton";
-import { DeployContractButton } from "@/lib/ethereum/DeployContractModal";
 import { useTotalNotarized, useVerifyOnChain } from "@/lib/ethereum/useVerifyOnChain";
 import { useAccount } from "wagmi";
 import { isConfigured, ETH_NETWORK, CONTRACT_ADDRESS, etherscanAddress } from "@/lib/ethereum/config";
@@ -333,7 +332,7 @@ function BlockchainPage() {
             <div className="rounded-sm border border-border bg-background p-3">
               <div className="text-muted-foreground text-[10px] uppercase">Contract Address</div>
               <div className="mt-1 font-bold text-foreground truncate" title={CONTRACT_ADDRESS}>
-                {isConfigured && CONTRACT_ADDRESS ? `${CONTRACT_ADDRESS.slice(0, 10)}…${CONTRACT_ADDRESS.slice(-8)}` : "Not Deployed"}
+                {isConfigured && CONTRACT_ADDRESS ? `${CONTRACT_ADDRESS.slice(0, 10)}…${CONTRACT_ADDRESS.slice(-8)}` : "Not Configured"}
               </div>
             </div>
             <div className="rounded-sm border border-border bg-background p-3">
@@ -355,7 +354,11 @@ function BlockchainPage() {
             <p className="text-[11px] text-muted-foreground">
               Anchoring documents to Ethereum permanently records their SHA-256 hash, document ID, timestamp, and wallet address.
             </p>
-            <DeployContractButton />
+            {isConfigured && (
+              <span className="text-[11px] font-mono text-green-400">
+                Existing Sepolia contract configured — open a document to notarize.
+              </span>
+            )}
           </div>
         </Panel>
 
@@ -383,9 +386,9 @@ function BlockchainPage() {
               />
               <SetupStep
                 step={3}
-                title="Contract Deployed"
-                status={isConfigured && CONTRACT_ADDRESS !== "0x0000000000000000000000000000000000000000" ? "done" : "pending"}
-                detail={isConfigured ? `${CONTRACT_ADDRESS.slice(0, 8)}…` : "Deploy with button above"}
+                title="Contract Configured"
+                status={isConfigured ? "done" : "pending"}
+                detail={isConfigured ? `${CONTRACT_ADDRESS.slice(0, 8)}…` : "Check .env Sepolia settings"}
               />
               <SetupStep
                 step={4}
@@ -431,33 +434,24 @@ function BlockchainPage() {
 
                 <StepInstruction
                   step={3}
-                  title="Deploy DocumentNotary.sol Smart Contract"
-                  done={isConfigured && CONTRACT_ADDRESS !== "0x0000000000000000000000000000000000000000"}
+                  title="Use the existing Sepolia DocumentNotary contract"
+                  done={isConfigured}
                 >
-                  <div className="space-y-1 text-muted-foreground">
-                    <p><strong className="text-foreground">Option A — One-Click Deploy from UI</strong> (Recommended):</p>
-                    <ol className="list-decimal list-inside space-y-0.5 pl-2">
-                      <li>Connect your MetaMask wallet (Step 2 above)</li>
-                      <li>Click <strong className="text-foreground">"Deploy Smart Contract with MetaMask"</strong> button above</li>
-                      <li>Confirm the transaction in MetaMask popup</li>
-                      <li>Wait ~12 seconds for Sepolia block confirmation</li>
-                      <li>Contract address auto-saves to <code className="bg-muted px-1 rounded text-foreground">.env</code></li>
-                    </ol>
-                    <p className="mt-2"><strong className="text-foreground">Option B — Deploy via Hardhat CLI</strong>:</p>
-                    <div className="bg-muted/50 rounded-sm border border-border p-2 font-mono text-[10px] mt-1">
-                      <div className="text-muted-foreground"># Add your MetaMask private key to .env</div>
-                      <div className="text-foreground">SEPOLIA_PRIVATE_KEY=your_metamask_private_key</div>
-                      <div className="text-muted-foreground mt-1"># Deploy</div>
-                      <div className="text-foreground">npx hardhat run scripts/deploy.cjs --network sepolia</div>
-                    </div>
-                    <p className="mt-2"><strong className="text-foreground">Option C — Deploy via Remix IDE</strong>:</p>
-                    <ol className="list-decimal list-inside space-y-0.5 pl-2">
-                      <li>Open <a href="https://remix.ethereum.org" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">remix.ethereum.org <ExternalLink className="size-2.5" /></a></li>
-                      <li>Paste <code className="bg-muted px-1 rounded text-foreground">contracts/DocumentNotary.sol</code> contents</li>
-                      <li>Compile with Solidity 0.8.20</li>
-                      <li>Deploy using "Injected Provider - MetaMask"</li>
-                      <li>Copy the deployed address to <code className="text-primary font-bold">VITE_CONTRACT_ADDRESS</code> in <code className="bg-muted px-1 rounded text-foreground">.env</code></li>
-                    </ol>
+                  <div className="space-y-2 text-muted-foreground">
+                    <p>
+                      Vigil.OS already has a <strong className="text-foreground">deployed Sepolia contract</strong>.
+                      You do not need to deploy another one or provide a wallet private key.
+                    </p>
+                    <p>
+                      Contract:{" "}
+                      <a href={etherscanAddress(CONTRACT_ADDRESS)} target="_blank" rel="noopener noreferrer"
+                        className="font-mono text-primary hover:underline break-all">{CONTRACT_ADDRESS}</a>
+                    </p>
+                    <p>
+                      If a private .env specifies <code className="text-primary">VITE_CONTRACT_ADDRESS</code>,
+                      it overrides the existing verified testnet default. After editing .env, restart
+                      <code className="text-primary"> npm run dev</code> and refresh the browser.
+                    </p>
                   </div>
                 </StepInstruction>
 
@@ -496,7 +490,7 @@ function BlockchainPage() {
                 />
                 <EnvRow label="VITE_ETH_NETWORK" value={ETH_NETWORK} ok={true} />
                 <EnvRow
-                  label="VITE_CONTRACT_ADDRESS"
+                  label="Effective Sepolia contract address"
                   value={CONTRACT_ADDRESS ? `${CONTRACT_ADDRESS.slice(0, 12)}…${CONTRACT_ADDRESS.slice(-6)}` : "Not Set"}
                   ok={isConfigured}
                 />
