@@ -23,6 +23,11 @@ test("admin signs in, receives HttpOnly session, and sees permitted case files",
     }
   });
   page.on("requestfailed", req => networkEvents.push(`FAILED ${new URL(req.url()).pathname} ${req.failure()?.errorText}`));
+  page.on("console", msg => {
+    if (msg.type() === "error" && networkEvents.length < 50) {
+      networkEvents.push(`CONSOLE ${msg.text().slice(0, 350)}`);
+    }
+  });
   await login(page, "admin@vigil.os", "admin123");
   const cookie = (await page.context().cookies()).find(c => c.name === "vigil_session");
   expect(cookie, "server login must create a session cookie").toBeDefined();
