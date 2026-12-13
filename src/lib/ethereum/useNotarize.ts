@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useWriteContract, useWaitForTransactionReceipt, useAccount } from "wagmi";
 import { CONTRACT_ADDRESS, isConfigured, CHAIN_ID } from "./config";
-import { DOCUMENT_NOTARY_ABI, hexHashToBytes32 } from "./contract";
+import { DOCUMENT_NOTARY_ABI, hexHashToBytes32, privacySafeNotaryMetadata } from "./contract";
 
 export type NotarizeStatus =
   | "idle"
@@ -61,6 +61,7 @@ export function useNotarize() {
 
       try {
         const bytes32Hash = hexHashToBytes32(params.sha256Hash);
+        const metadata = privacySafeNotaryMetadata(params.sha256Hash);
 
         // This opens the MetaMask popup for signing
         const txHash = await writeContractAsync({
@@ -68,7 +69,8 @@ export function useNotarize() {
           abi: DOCUMENT_NOTARY_ABI,
           functionName: "notarize",
           chainId: 11155111,
-          args: [bytes32Hash, params.documentId, params.documentName],
+          // Never expose sensitive local case IDs or evidence names on-chain.
+          args: [bytes32Hash, metadata.documentId, metadata.documentName],
         });
 
         setStatus("broadcasting");
