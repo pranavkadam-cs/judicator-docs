@@ -67,33 +67,19 @@ export function WalletButton({ className }: { className?: string }) {
       return;
     }
 
-    try {
-      // 1. First request accounts directly from provider to trigger popup
-      await provider.request({ method: "eth_requestAccounts" });
+    // Wagmi handles the MetaMask permission request and persists the selected
+    // connector in this browser's local storage. Do not call eth_requestAccounts
+    // separately: two independent connect calls can trigger redundant prompts.
+    // MetaMask is preferred over Brave's built-in injected wallet.
+    const targetConnector =
+      connectors.find((c) => c.id === "metaMask") ||
+      connectors.find((c) => c.id === "injected") ||
+      connectors[0];
 
-      // 2. Connect via wagmi connector
-      const targetConnector =
-        connectors.find((c) => c.id === "injected") ||
-        connectors.find((c) => c.id === "metaMask") ||
-        connectors[0];
-
-      if (targetConnector) {
-        connect({ connector: targetConnector });
-      }
-    } catch (err: any) {
-      if (err?.code === 4001) {
-        toast.warning("Connection cancelled in MetaMask.");
-      } else {
-        console.warn("Wallet connect error:", err);
-        // Fallback to wagmi connect
-        const targetConnector =
-          connectors.find((c) => c.id === "injected") ||
-          connectors.find((c) => c.id === "metaMask") ||
-          connectors[0];
-        if (targetConnector) {
-          connect({ connector: targetConnector });
-        }
-      }
+    if (targetConnector) {
+      connect({ connector: targetConnector });
+    } else {
+      toast.error("No compatible browser wallet connector available.");
     }
   }
 
