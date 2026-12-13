@@ -15,8 +15,10 @@
     "contract:compile": "hardhat compile --config hardhat.config.cjs",
     "contract:deploy:sepolia": "hardhat run scripts/deploy.cjs --network sepolia --config hardhat.config.cjs",
     "contract:deploy:local": "hardhat run scripts/deploy.cjs --network hardhat --config hardhat.config.cjs",
-    "test:blockchain": "hardhat run scripts/test-blockchain.cjs --network sepolia --config hardhat.config.cjs",
-    "contract:verify:sepolia": "hardhat verify --network sepolia 0x8F8be67eBFC758d4423fd51c9281fc410493D348 --config hardhat.config.cjs"
+    "test:blockchain": "hardhat run scripts/test-local-notarization.cjs --network hardhat --config hardhat.config.cjs",
+    "contract:verify:sepolia": "hardhat verify --network sepolia 0x8F8be67eBFC758d4423fd51c9281fc410493D348 --config hardhat.config.cjs",
+    "test:blockchain:sepolia:read": "node scripts/verify-sepolia-contracts.mjs",
+    "test:blockchain:sepolia:write": "node scripts/notarize-sepolia-probe.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1"
