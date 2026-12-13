@@ -1,4 +1,4 @@
-name: Development - Sepolia smart contract checks
+name: Development - Ethereum EVM transaction and Sepolia read-only tests
 
 on:
   push:
@@ -7,6 +7,7 @@ on:
       - "contracts/**"
       - "src/lib/ethereum/**"
       - "scripts/verify-sepolia-contracts.mjs"
+      - "scripts/test-local-notarization.cjs"
       - ".github/workflows/verify-ethereum-and-website.yml"
   workflow_dispatch:
 
@@ -26,3 +27,21 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Check existing Sepolia contract bytecode and read-only ABI
         run: node scripts/verify-sepolia-contracts.mjs
+
+  local-ethereum-transactions:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SEPOLIA_PRIVATE_KEY: ""
+      VITE_CONTRACT_ADDRESS: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Compile Solidity contract in test environment
+        run: npx hardhat compile --config hardhat.config.cjs
+      - name: Mine signed Ethereum transactions in isolated local Hardhat EVM
+        run: npx hardhat run scripts/test-local-notarization.cjs --network hardhat --config hardhat.config.cjs
