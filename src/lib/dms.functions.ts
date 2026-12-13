@@ -92,6 +92,14 @@ export const fetchSnapshot = createServerFn({ method: "GET" })
     const documents = snapshot.documents.filter(d =>
       canRead(authenticated.role, d.classification) && caseIds.has(d.caseId));
     const documentIds = new Set(documents.map(d => d.id));
+    if (process.env["VIGIL_DEBUG_AUTH"] === "1") {
+      console.info("[Vigil.OS] snapshot result counts:", {
+        casesTotal: snapshot.cases.length,
+        casesVisible: cases.length,
+        docsTotal: snapshot.documents.length,
+        docsVisible: documents.length,
+      });
+    }
     return {
       ...snapshot,
       cases,
