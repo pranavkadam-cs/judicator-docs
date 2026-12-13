@@ -48,6 +48,7 @@ import {
 import {
   isSupabaseStorageConfigured,
   uploadToSupabaseStorage,
+  deleteFromSupabaseStorage,
 } from "./supabase-storage.server";
 import {
   anchorDocumentHash,
@@ -351,7 +352,7 @@ export async function registerDocument(input: {
 
   // Persist case file to Supabase Storage Vault
   let supabaseUpload: { fileUri?: string | undefined; name: string } | null = null;
-  if (isSupabaseStorageConfigured() && process.env["NODE_ENV"] !== "test") {
+  if (storageMode() === "supabase" && isSupabaseStorageConfigured() && process.env["NODE_ENV"] !== "test") {
     try {
       const sbResult = await uploadToSupabaseStorage(
         objectKey,
@@ -367,6 +368,14 @@ export async function registerDocument(input: {
     } catch (sbErr: any) {
       console.warn(`[Vigil.OS] Supabase Storage upload note: ${sbErr.message}`);
     }
+  }
+
+  // A cloud-backed registry must not claim success when the underlying
+  // private evidence object failed to upload. Do not mix cloud metadata
+  // with an inaccessible local-only file.
+  if (storageMode() === "supabase" && process.env["NODE_ENV"] !== "test" && !supabaseUpload) {
+    await deleteLocalFile(objectKey).catch(() => null);
+    throw new Error("Private Supabase evidence upload failed. File was not registered.");
   }
 
   // Persist case file to Google Cloud Storage infrastructure
@@ -559,8 +568,11 @@ export async function registerDocument(input: {
 
     await saveRegistry(reg);
   } catch (error) {
-    // Atomic rollback: clean up orphaned file on disk
+    // Atomic rollback: clean up both local bytes and private cloud object.
     await deleteLocalFile(objectKey).catch(() => null);
+    if (supabaseUpload) {
+      await deleteFromSupabaseStorage(objectKey).catch(() => false);
+    }
     throw error;
   }
 
