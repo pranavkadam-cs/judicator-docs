@@ -56,3 +56,13 @@ test("wrong Supabase project is identified before attempting to connect", () => 
   assert.match(r.stdout, /MISSING\/INVALID: Supabase Project 2 URL/);
   assert.doesNotMatch(r.stdout + r.stderr, /sb_secret_FAKE_TEST_ONLY/);
 });
+
+test("missing local Sepolia address uses verified contract instead of suggesting a deployment", () => {
+  // Intentionally force another local validation failure to avoid network I/O
+  // when only the address-fallback behavior is under test.
+  const r = run(["SUPABASE_SERVICE_ROLE_KEY=sb_secret_OLD_FAKE_TOKEN"], ["VITE_CONTRACT_ADDRESS"]);
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /INFO: Using the existing verified Sepolia contract/);
+  assert.match(r.stdout, /OK: Effective deployed Sepolia contract address/);
+  assert.doesNotMatch(r.stdout + r.stderr, /sb_secret_OLD_FAKE_TOKEN/);
+});
