@@ -306,6 +306,28 @@ function BlockchainPage() {
           />
         </div>
 
+        {/* Wallet is OPTIONAL for the core document management application. */}
+        {!isConnected && (
+          <div className="rounded-sm border border-green-500/25 bg-green-500/5 p-4 space-y-2">
+            <p className="text-sm font-bold text-foreground">Explore Vigil.OS without a wallet</p>
+            <p className="text-xs text-muted-foreground">
+              Cases, PDF OCR, integrity checks, the local audit chain and read-only
+              Sepolia proof checks do not require MetaMask. Install MetaMask only
+              if you want to sign a NEW Sepolia notarization transaction.
+              Each buyer uses their own wallet; private keys are never shared.
+            </p>
+            <div className="flex flex-wrap gap-3 text-xs font-semibold">
+              <Link to="/documents" className="text-primary hover:underline">
+                Open Documents →
+              </Link>
+              <a href={etherscanAddress(CONTRACT_ADDRESS)} target="_blank" rel="noopener noreferrer"
+                className="text-primary hover:underline">
+                View existing contract proof ↗
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* Ethereum Smart Contract Notary Network */}
         <Panel className="p-4 bg-primary/5 border-primary/20 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -380,9 +402,9 @@ function BlockchainPage() {
               />
               <SetupStep
                 step={2}
-                title="MetaMask Wallet"
+                title="Optional transaction wallet"
                 status={isConnected ? "done" : "pending"}
-                detail={isConnected ? "Wallet connected" : "Connect wallet above"}
+                detail={isConnected ? "Connected for Sepolia writes" : "Not required for document features"}
               />
               <SetupStep
                 step={3}
@@ -405,29 +427,24 @@ function BlockchainPage() {
               </div>
 
               <div className="space-y-3 text-xs">
-                <StepInstruction
-                  step={1}
-                  title="Create Alchemy Account & Get API Key"
-                  done={Boolean(import.meta.env["VITE_ALCHEMY_RPC_URL"])}
-                >
-                  <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
-                    <li>Go to <a href="https://dashboard.alchemy.com/signup" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">dashboard.alchemy.com <ExternalLink className="size-2.5" /></a></li>
-                    <li>Create a free account and create a new <strong className="text-foreground">Ethereum App</strong></li>
-                    <li>Select <strong className="text-foreground">Sepolia</strong> as the network</li>
-                    <li>Copy the <strong className="text-foreground">HTTPS</strong> URL (e.g., <code className="bg-muted px-1 rounded text-foreground">https://eth-sepolia.g.alchemy.com/v2/YOUR_KEY</code>)</li>
-                    <li>Paste it into <code className="bg-muted px-1 rounded text-foreground">.env</code> as <code className="text-primary font-bold">VITE_ALCHEMY_RPC_URL</code></li>
-                  </ol>
-                </StepInstruction>
+                <div className="rounded-sm border border-green-500/25 bg-green-500/5 p-3 text-muted-foreground">
+                  <p className="font-semibold text-foreground">No Alchemy account required for the demo.</p>
+                  <p className="mt-1">
+                    A public Sepolia read-only RPC and an existing notary contract
+                    are already configured. Wallet installation is optional until
+                    you decide to submit a NEW blockchain transaction.
+                  </p>
+                </div>
 
                 <StepInstruction
                   step={2}
-                  title="Install MetaMask & Get Sepolia ETH"
+                  title="Optional: connect your own MetaMask wallet for on-chain writes"
                   done={isConnected}
                 >
                   <ol className="list-decimal list-inside space-y-1 text-muted-foreground">
                     <li>Install <a href="https://metamask.io" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">MetaMask <ExternalLink className="size-2.5" /></a> browser extension</li>
                     <li>Create a wallet and switch to <strong className="text-foreground">Sepolia Test Network</strong></li>
-                    <li>Get free Sepolia ETH from <a href="https://faucets.chain.link/sepolia" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">Chainlink Faucet <ExternalLink className="size-2.5" /></a> or <a href="https://www.alchemy.com/faucets/ethereum-sepolia" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">Alchemy Faucet <ExternalLink className="size-2.5" /></a></li>
+                    <li>Only for new notarizations: get free Sepolia ETH from <a href="https://faucets.chain.link/sepolia" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">Chainlink Faucet <ExternalLink className="size-2.5" /></a> or <a href="https://www.alchemy.com/faucets/ethereum-sepolia" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline inline-flex items-center gap-0.5">Alchemy Faucet <ExternalLink className="size-2.5" /></a></li>
                     <li>Click <strong className="text-foreground">"Connect MetaMask"</strong> button above to link your wallet</li>
                   </ol>
                 </StepInstruction>
