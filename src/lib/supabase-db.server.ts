@@ -7,7 +7,6 @@
 import type { Registry } from "./dms-types";
 import {
   getSupabaseAdminClient,
-  getSupabaseClient,
   isSupabaseConfigured,
 } from "./supabase";
 
@@ -21,7 +20,7 @@ export function isSupabaseDbConfigured(): boolean {
 export async function loadRegistryFromSupabase(): Promise<Registry | null> {
   if (!isSupabaseConfigured()) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return null;
 
   try {
@@ -70,9 +69,10 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
         last_login_at: u.lastLoginAt || null,
       }));
       try {
-        await client.from("vigil_users").upsert(userRows, { onConflict: "id" });
-      } catch {
-        // Continue
+        const { error: upsertError } = await client.from("vigil_users").upsert(userRows, { onConflict: "id" });
+        if (upsertError) throw upsertError;
+      } catch (error) {
+        console.warn("[Vigil.OS] vigil_users relational sync failed:", error instanceof Error ? error.message : String(error));
       }
     }
 
@@ -96,9 +96,10 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
         closed_at: c.closedAt,
       }));
       try {
-        await client.from("vigil_cases").upsert(caseRows, { onConflict: "id" });
-      } catch {
-        // Continue
+        const { error: upsertError } = await client.from("vigil_cases").upsert(caseRows, { onConflict: "id" });
+        if (upsertError) throw upsertError;
+      } catch (error) {
+        console.warn("[Vigil.OS] vigil_cases relational sync failed:", error instanceof Error ? error.message : String(error));
       }
     }
 
@@ -126,9 +127,10 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
         updated_at: d.updatedAt,
       }));
       try {
-        await client.from("vigil_documents").upsert(docRows, { onConflict: "id" });
-      } catch {
-        // Continue
+        const { error: upsertError } = await client.from("vigil_documents").upsert(docRows, { onConflict: "id" });
+        if (upsertError) throw upsertError;
+      } catch (error) {
+        console.warn("[Vigil.OS] vigil_documents relational sync failed:", error instanceof Error ? error.message : String(error));
       }
     }
 
@@ -154,9 +156,10 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
         },
       }));
       try {
-        await client.from("vigil_audit_events").upsert(auditRows, { onConflict: "id" });
-      } catch {
-        // Continue
+        const { error: upsertError } = await client.from("vigil_audit_events").upsert(auditRows, { onConflict: "id" });
+        if (upsertError) throw upsertError;
+      } catch (error) {
+        console.warn("[Vigil.OS] vigil_audit_events relational sync failed:", error instanceof Error ? error.message : String(error));
       }
     }
   } catch (err) {
@@ -171,7 +174,7 @@ async function syncRelationalTables(client: any, reg: Registry): Promise<void> {
 export async function saveRegistryToSupabase(reg: Registry): Promise<boolean> {
   if (!isSupabaseConfigured()) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   try {
@@ -191,8 +194,12 @@ export async function saveRegistryToSupabase(reg: Registry): Promise<boolean> {
       return false;
     }
 
-    // Asynchronously update relational tables without blocking response
-    void syncRelationalTables(client, reg);
+    // Wait for SQL-reporting table synchronization before reporting completion.
+    // Previously this was fire-and-forget, so a user could check vigil_documents
+    // immediately after upload and wrongly see zero rows.
+    // The active JSONB snapshot remains authoritative; logging failed secondary
+    // syncs cannot be used as proof that metadata and evidence are absent.
+    await syncRelationalTables(client, reg);
 
     return true;
   } catch (err: any) {
