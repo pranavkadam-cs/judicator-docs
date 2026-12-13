@@ -13,7 +13,16 @@ export function useSnapshot() {
   const fn = useServerFn(fetchSnapshot);
   return useQuery({
     queryKey: [...SNAPSHOT_KEY, actor?.id],
-    queryFn: () => fn({ data: { actorId: actor?.id } }),
+    queryFn: async () => {
+      try {
+        return await fn({ data: { actorId: actor?.id } });
+      } catch (error) {
+        // Failed network/auth queries must be visible to operators, not silently
+        // represented as an empty document index.
+        console.error("[Vigil.OS] Snapshot retrieval failed:", error);
+        throw error;
+      }
+    },
     enabled: !!actor,
   });
 }
