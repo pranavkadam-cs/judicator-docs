@@ -53,6 +53,9 @@ async function saveToFile(reg: Registry): Promise<boolean> {
 }
 
 export async function loadRegistry(): Promise<Registry> {
+  if (process.env["VIGIL_REQUIRE_CLOUD"] === "1" && !isSupabaseConfigured()) {
+    throw new Error("VIGIL_REQUIRE_CLOUD=1, but the private Supabase server credentials are not configured.");
+  }
   // Priority 1: In-memory cache (fastest and guarantees local consistency)
   if (memory) return memory;
 
@@ -70,6 +73,13 @@ export async function loadRegistry(): Promise<Registry> {
     } catch (err) {
       console.warn(`[Vigil.OS] Supabase load notice: ${err}`);
     }
+  }
+
+  // Fail closed in cloud-only mode rather than silently claiming that a local
+  // demo registry is persisted to Supabase when the remote snapshot is absent.
+  if (process.env["VIGIL_REQUIRE_CLOUD"] === "1" &&
+      process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] !== "1") {
+    throw new Error("Supabase has no accessible active registry. Cloud-only mode requires an existing registry or explicit operator-approved synthetic demo initialization.");
   }
 
   // Priority 3: S3
@@ -93,6 +103,9 @@ export async function loadRegistry(): Promise<Registry> {
     if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
       remoteRegistryLoaded = await saveRegistryToSupabase(local);
     }
+    if (process.env["VIGIL_REQUIRE_CLOUD"] === "1" && !remoteRegistryLoaded) {
+      throw new Error("Cloud-only mode could not initialize the Supabase registry. Existing local records were not silently accepted.");
+    }
     return local;
   }
 
@@ -105,6 +118,9 @@ export async function loadRegistry(): Promise<Registry> {
   if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
     remoteRegistryLoaded = await saveRegistryToSupabase(seeded);
   }
+  if (process.env["VIGIL_REQUIRE_CLOUD"] === "1" && !remoteRegistryLoaded) {
+    throw new Error("Cloud-only mode could not initialize the Supabase registry from synthetic demo data.");
+  }
 
   return seeded;
 }
@@ -113,25 +129,28 @@ export async function saveRegistry(reg: Registry): Promise<void> {
   reg.version += 1;
   memory = reg;
 
-  // Always mirror to local file
-  void saveToFile(reg);
+  // Keep a checked local mirror for single-instance development recovery.
+  const localWritten = await saveToFile(reg);
 
-  // If Supabase is active, persist to PostgreSQL
+  // Once a cloud registry has been loaded, NEVER report a successful write
+  // while quietly falling back to local files. This prevents cloud evidence
+  // objects from becoming detached from their confidential metadata.
   if (isSupabaseConfigured() && remoteRegistryLoaded) {
-    try {
-      const ok = await saveRegistryToSupabase(reg);
-      if (ok) return;
-    } catch (err) {
-      console.warn(`[Vigil.OS] Supabase save notice: ${err}`);
+    const ok = await saveRegistryToSupabase(reg);
+    if (!ok) {
+      throw new Error("Supabase registry persistence failed; document metadata was not safely committed to the cloud.");
     }
+    return;
   }
-
+  if (process.env["VIGIL_REQUIRE_CLOUD"] === "1") {
+    throw new Error("Cloud-only mode refuses a local-only registry write.");
+  }
   if (s3Configured()) {
     const ok = await writeJson(REGISTRY_KEY, reg);
-    if (!ok) {
-      throw new Error("Could not persist the registry to the linked S3 bucket.");
-    }
+    if (!ok) throw new Error("Could not persist the registry to the linked S3 bucket.");
+    return;
   }
+  if (!localWritten) throw new Error("Local registry persistence failed.");
 }
 
 export function storageMode(): "supabase" | "google-cloud" | "s3" | "local" {
