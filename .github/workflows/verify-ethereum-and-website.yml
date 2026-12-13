@@ -9,6 +9,7 @@ on:
       - "scripts/verify-sepolia-contracts.mjs"
       - "scripts/test-local-notarization.cjs"
       - "tests/ethereum-hash.test.ts"
+      - "scripts/doctor-local-env.mjs"
       - ".github/workflows/verify-ethereum-and-website.yml"
   workflow_dispatch:
 
@@ -42,6 +43,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm install --no-audit --no-fund
+      - name: Validate syntax of private env diagnostic tool
+        run: node --check scripts/doctor-local-env.mjs
       - name: Test strict SHA-256 digest encoding
         run: npx tsx --test tests/ethereum-hash.test.ts
       - name: Compile Solidity contract in test environment
