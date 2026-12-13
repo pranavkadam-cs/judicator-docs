@@ -78,11 +78,13 @@ export const DOCUMENT_NOTARY_ABI = [
   },
 ] as const;
 
-/** Convert a hex SHA-256 string to the bytes32 format the contract expects */
+/** Convert a strict 32-byte SHA-256 digest into an Ethereum bytes32 value. */
 export function hexHashToBytes32(hexHash: string): `0x${string}` {
-  const clean = hexHash.startsWith("0x") ? hexHash : `0x${hexHash}`;
-  // Pad to 66 chars (0x + 64 hex chars = 32 bytes)
-  return clean.padEnd(66, "0") as `0x${string}`;
+  const hex = hexHash.startsWith("0x") ? hexHash.slice(2) : hexHash;
+  if (!/^[0-9a-fA-F]{64}$/.test(hex)) {
+    throw new Error("SHA-256 must be exactly 64 hexadecimal characters; refusing to notarize an invalid digest.");
+  }
+  return `0x${hex.toLowerCase()}` as `0x${string}`;
 }
 
 /** Convert a bytes32 value back to a hex string */
