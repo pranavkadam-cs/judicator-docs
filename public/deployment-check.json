@@ -1,7 +1,0 @@
-{
-  "app": "Vigil.OS",
-  "repository": "pranavkadam-cs/judicator-docs",
-  "releaseMarker": "judicator-supabase-project2-20261213",
-  "databaseProject": "ilkmkypizmvuxsivzada",
-  "note": "This public marker verifies deployed source version only, not secrets or connectivity."
-}
