@@ -19,7 +19,8 @@
     "contract:verify:sepolia": "hardhat verify --network sepolia 0x8F8be67eBFC758d4423fd51c9281fc410493D348 --config hardhat.config.cjs",
     "test:blockchain:sepolia:read": "node scripts/verify-sepolia-contracts.mjs",
     "test:blockchain:sepolia:write": "node scripts/notarize-sepolia-probe.mjs",
-    "doctor:env": "node scripts/doctor-local-env.mjs"
+    "doctor:env": "node scripts/doctor-local-env.mjs",
+    "cloud:init:demo": "tsx scripts/init-project2-cloud-demo.mts"
   },
   "overrides": {
     "rolldown": "1.2.1"
