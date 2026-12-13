@@ -4,6 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { AppShell } from "@/components/dms/shell";
 import { useActor } from "@/components/dms/actor";
+import { DocumentIntelligence } from "@/components/dms/document-intelligence";
 import {
   ClassificationTag,
   EmptyState,
@@ -856,6 +857,7 @@ function DocumentDetailsPage() {
                 </div>
               ) : doc.ocr_status === "COMPLETED" && doc.ocr_text ? (
                 <div className="space-y-3">
+                  {!isTampered && <DocumentIntelligence key={`${actor.id}:${doc.id}:${doc.currentVersion}:${doc.ocr_processed_at ?? ""}`} documentId={doc.id} />}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="relative flex-1 min-w-[200px] max-w-xs">
                       <Search className="absolute left-2.5 top-2 size-3.5 text-muted-foreground" />
