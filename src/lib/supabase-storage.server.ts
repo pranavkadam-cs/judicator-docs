@@ -7,7 +7,6 @@
 import { computeSha256 } from "./crypto.server";
 import {
   getSupabaseAdminClient,
-  getSupabaseClient,
   getSupabaseConfig,
   isSupabaseConfigured,
 } from "./supabase";
@@ -37,7 +36,7 @@ async function ensureBucketExists(): Promise<boolean> {
   const config = getSupabaseConfig();
   if (!config) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   try {
@@ -70,7 +69,7 @@ export async function uploadToSupabaseStorage(
     throw new Error("Supabase is not configured.");
   }
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) {
     throw new Error("Could not initialize Supabase client for storage upload.");
   }
@@ -86,7 +85,8 @@ export async function uploadToSupabaseStorage(
       .from(config.bucket)
       .upload(cleanPath, normalizedBuffer, {
         contentType: mimeType,
-        upsert: true,
+        // Forensic evidence must be immutable; never replace an existing object.
+        upsert: false,
       });
 
     if (uploadError) {
@@ -129,7 +129,7 @@ export async function downloadFromSupabaseStorage(
   const config = getSupabaseConfig();
   if (!config) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return null;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
@@ -163,7 +163,7 @@ export async function getSupabaseDownloadUrl(
   const config = getSupabaseConfig();
   if (!config) return null;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return null;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
@@ -193,7 +193,7 @@ export async function deleteFromSupabaseStorage(
   const config = getSupabaseConfig();
   if (!config) return false;
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) return false;
 
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
