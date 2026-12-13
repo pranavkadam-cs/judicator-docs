@@ -10,7 +10,7 @@
  *   VITE_CONTRACT_ADDRESS — optional override of the existing Sepolia contract
  */
 
-import { http, createConfig } from "wagmi";
+import { http, createConfig, createStorage } from "wagmi";
 import { sepolia, mainnet } from "wagmi/chains";
 import { injected, metaMask } from "wagmi/connectors";
 import { resolveSepoliaNotaryAddress, ZERO_CONTRACT_ADDRESS } from "./known-contracts";
@@ -71,9 +71,17 @@ const chainTransports = ETH_NETWORK === "mainnet"
 
 export const wagmiConfig = createConfig({
   chains: [activeChain],
+  // Keep the approved wallet connector in origin-local browser storage so
+  // opening another Vigil.OS tab does not require a new connection prompt.
+  // Browsers/profiles and embedded previews have independent storage.
+  storage: createStorage({
+    storage: typeof window === "undefined" ? undefined : window.localStorage,
+  }),
   connectors: [
-    injected(),
+    // Explicit MetaMask first: Brave's built-in injected wallet otherwise
+    // competes with the MetaMask extension when connecting.
     metaMask(),
+    injected(),
   ],
   transports: chainTransports,
 });
