@@ -119,24 +119,10 @@ export async function loginUser(
   if (!user) return { error: "Invalid email or password." };
   if (!user.isActive) return { error: "Account has been deactivated." };
 
-  let valid = await verifyPassword(password, user.passwordHash);
-
-  // If local check failed and Supabase is configured, check Supabase Auth
-  if (!valid) {
-    try {
-      const { isSupabaseConfigured } = await import("./supabase");
-      if (isSupabaseConfigured()) {
-        const { authenticateWithSupabase } = await import("./supabase-auth.server");
-        const sbAuth = await authenticateWithSupabase(email, password);
-        if (sbAuth.success) {
-          valid = true;
-        }
-      }
-    } catch {
-      // Non-blocking fallback
-    }
-  }
-
+  // Never convert a Supabase Auth login into a privileged registry role
+  // merely because the email matches a local user. A verified identity-to-role
+  // mapping would be required before enabling external account login.
+  const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) return { error: "Invalid email or password." };
 
   const sessionId = await createSession(user.id, user.role);
