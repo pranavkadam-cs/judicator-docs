@@ -37,6 +37,10 @@ test("admin signs in, receives HttpOnly session, and sees permitted case files",
   const title = page.getByRole("heading", { name: /Operation Silver Spoke/i });
   try {
     await expect(title).toBeVisible();
+    // Verify session persistence across a full browser reload.
+    await page.reload();
+    await expect(page).toHaveURL(/\/cases\/?$/);
+    await expect(page.getByRole("heading", { name: /Operation Silver Spoke/i })).toBeVisible();
   } catch (error) {
     const snapshot = await page.locator("body").innerText();
     const url = page.url();
@@ -49,9 +53,14 @@ test("admin signs in, receives HttpOnly session, and sees permitted case files",
 test("viewer is denied confidential dossier metadata", async ({ page }) => {
   await login(page, "viewer@vigil.os", "viewer123");
   await page.goto("/cases");
+  await expect(page).toHaveURL(/\/cases\/?$/);
+  await expect(page.getByRole("heading", { name: "Case Dossier Registry" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /Operation Silver Spoke/i })).toHaveCount(0);
   await page.goto("/documents");
   try {
+    await expect(page.getByRole("heading", { name: "Sealed Document Registry" })).toBeVisible();
+    await page.reload();
+    await expect(page).toHaveURL(/\/documents\/?$/);
     await expect(page.getByRole("heading", { name: "Sealed Document Registry" })).toBeVisible();
   } catch (error) {
     const body = await page.locator("body").innerText();

@@ -1,7 +1,5 @@
 name: Vigil.OS integration validation
 on:
-  push:
-    branches: [feature/supabase-project2-vigil-integration]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,6 +28,12 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm install --no-audit --no-fund
+      - name: Refuse tracked private runtime data, evidence or signing keys
+        run: |
+          if [ -n "$(git ls-files -- .data)" ]; then
+            echo "::error::Runtime .data files must be untracked before merging."
+            exit 1
+          fi
       - name: Remove any historical demo evidence before testing
         run: rm -rf .data
       - name: Existing integrity/OCR tests
