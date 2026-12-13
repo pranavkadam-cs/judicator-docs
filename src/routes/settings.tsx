@@ -140,7 +140,9 @@ function SettingsPage() {
                 status={
                   supabaseQuery.data
                     ? supabaseQuery.data.health?.connected
-                      ? "Connected"
+                      ? supabaseQuery.data.health?.registryInitialized
+                        ? "Connected"
+                        : "Setup Required"
                       : "Disconnected"
                     : undefined
                 }
@@ -158,6 +160,17 @@ function SettingsPage() {
                 <div>Configured: <span className="text-foreground font-bold">{supabaseQuery.data.configured ? "Yes" : "No"}</span></div>
                 <div>URL: <span className="text-foreground">{supabaseQuery.data.url || "Not set"}</span></div>
                 <div>Bucket: <span className="text-foreground">{supabaseQuery.data.bucket}</span></div>
+                <div>Active cloud registry: <span className={cn("font-bold", supabaseQuery.data.health?.registryInitialized ? "text-seal" : "text-caution")}>
+                  {supabaseQuery.data.health?.registryInitialized ? "Initialized" : "Missing — cloud uploads not active"}
+                </span></div>
+                {supabaseQuery.data.health?.connected && !supabaseQuery.data.health?.registryInitialized && (
+                  <div className="rounded-sm border border-amber-500/30 bg-amber-500/5 p-2 text-amber-400">
+                    Database and private bucket are reachable, but the active cloud registry is missing.
+                    For a NEW synthetic demo, run <code>npm run cloud:init:demo</code> with a rotated private
+                    server key, then enable <code>VIGIL_REQUIRE_CLOUD=1</code> and restart.
+                    Existing local evidence is not automatically imported.
+                  </div>
+                )}
                 <div>
                   Health:{" "}
                   <span className={cn("font-bold", supabaseQuery.data.health?.connected ? "text-seal" : "text-destructive")}>
