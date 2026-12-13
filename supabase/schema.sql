@@ -22,13 +22,8 @@ comment on table public.vigil_registry_snapshot is 'Stores atomic snapshot state
 -- Enable Row Level Security (RLS)
 alter table public.vigil_registry_snapshot enable row level security;
 
--- Permissive policy for read/write by anon and authenticated roles
-create policy "Allow all access to registry snapshot"
-    on public.vigil_registry_snapshot
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- Server-only policy for confidential registry data
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 
 -- ─────────────────────────────────────────────────────────────
@@ -49,12 +44,7 @@ create table if not exists public.vigil_users (
 );
 
 alter table public.vigil_users enable row level security;
-create policy "Allow read/write access to vigil_users"
-    on public.vigil_users
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 -- Cases Table
 create table if not exists public.vigil_cases (
@@ -76,12 +66,7 @@ create table if not exists public.vigil_cases (
 );
 
 alter table public.vigil_cases enable row level security;
-create policy "Allow read/write access to vigil_cases"
-    on public.vigil_cases
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 -- Documents Table
 create table if not exists public.vigil_documents (
@@ -110,12 +95,7 @@ create index if not exists idx_vigil_docs_case on public.vigil_documents(case_id
 create index if not exists idx_vigil_docs_status on public.vigil_documents(status);
 
 alter table public.vigil_documents enable row level security;
-create policy "Allow read/write access to vigil_documents"
-    on public.vigil_documents
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 -- Audit Events Table (Chain of Custody)
 create table if not exists public.vigil_audit_events (
@@ -142,12 +122,7 @@ create index if not exists idx_vigil_audit_doc on public.vigil_audit_events(docu
 create index if not exists idx_vigil_audit_sha256 on public.vigil_audit_events(sha256);
 
 alter table public.vigil_audit_events enable row level security;
-create policy "Allow read/write access to vigil_audit_events"
-    on public.vigil_audit_events
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 -- Assets Table
 create table if not exists public.vigil_assets (
@@ -167,12 +142,7 @@ create table if not exists public.vigil_assets (
 );
 
 alter table public.vigil_assets enable row level security;
-create policy "Allow read/write access to vigil_assets"
-    on public.vigil_assets
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 -- Notifications Table
 create table if not exists public.vigil_notifications (
@@ -190,16 +160,27 @@ create table if not exists public.vigil_notifications (
 create index if not exists idx_vigil_notifs_user on public.vigil_notifications(user_id, is_read);
 
 alter table public.vigil_notifications enable row level security;
-create policy "Allow read/write access to vigil_notifications"
-    on public.vigil_notifications
-    for all
-    to anon, authenticated, service_role
-    using (true)
-    with check (true);
+-- No public / authenticated policies: server-only, service-role access to confidential legal data.
 
 
 -- ─────────────────────────────────────────────────────────────
--- 4. Supabase Storage Bucket Setup (evidence-vault)
+-- ── Explicit defense in depth: prevent direct browser access to legal records.
+revoke all privileges on table public.vigil_registry_snapshot from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_registry_snapshot to service_role;
+revoke all privileges on table public.vigil_users from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_users to service_role;
+revoke all privileges on table public.vigil_cases from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_cases to service_role;
+revoke all privileges on table public.vigil_documents from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_documents to service_role;
+revoke all privileges on table public.vigil_audit_events from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_audit_events to service_role;
+revoke all privileges on table public.vigil_assets from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_assets to service_role;
+revoke all privileges on table public.vigil_notifications from public, anon, authenticated;
+grant select, insert, update, delete on table public.vigil_notifications to service_role;
+
+-- -- 4. Supabase Storage Bucket Setup (evidence-vault)
 -- ─────────────────────────────────────────────────────────────
 
 -- Create evidence-vault storage bucket if it does not already exist
@@ -207,31 +188,23 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 values (
     'evidence-vault',
     'evidence-vault',
-    true,
+    false,
     52428800, -- 50 MB
     null       -- null = allow all MIME types
 )
 on conflict (id) do update set
-    public = true,
+    public = false,
     file_size_limit = 52428800;
 
--- Storage RLS Policies
-create policy "Public Access to Evidence Vault Objects"
-    on storage.objects for select
-    using (bucket_id = 'evidence-vault');
+-- Intentionally NO anonymous or authenticated Storage policies.
+-- Deliberately no client-level storage policy. Service-role access is server-side only.
 
-create policy "Allow Upload to Evidence Vault"
-    on storage.objects for insert
-    with check (bucket_id = 'evidence-vault');
+-- Deliberately no client-level storage policy. Service-role access is server-side only.
 
-create policy "Allow Update in Evidence Vault"
-    on storage.objects for update
-    using (bucket_id = 'evidence-vault');
+-- Deliberately no client-level storage policy. Service-role access is server-side only.
 
-create policy "Allow Delete in Evidence Vault"
-    on storage.objects for delete
-    using (bucket_id = 'evidence-vault');
+-- Deliberately no client-level storage policy. Service-role access is server-side only.
 
 -- ─────────────────────────────────────────────────────────────
--- Done! Your Supabase database and storage are configured for Vigil.OS.
+-- Done: private evidence storage, restricted relational tables and RLS are configured.
 -- ─────────────────────────────────────────────────────────────
