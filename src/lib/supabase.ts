@@ -61,13 +61,14 @@ export function getSupabaseConfig(): SupabaseConfig | null {
   return {
     url,
     anonKey,
-    serviceRoleKey: serviceRoleKey && !serviceRoleKey.includes("your-supabase") ? serviceRoleKey : undefined,
+    serviceRoleKey: serviceRoleKey && !serviceRoleKey.includes("your-supabase") && !serviceRoleKey.startsWith("REPLACE_") ? serviceRoleKey : undefined,
     bucket,
   };
 }
 
 export function isSupabaseConfigured(): boolean {
-  return getSupabaseConfig() !== null;
+  // Confidential registry data is accessible only through server-side secret credentials.
+  return Boolean(getSupabaseConfig()?.serviceRoleKey);
 }
 
 let cachedClient: SupabaseClient | null = null;
@@ -111,7 +112,8 @@ export function getSupabaseAdminClient(): SupabaseClient | null {
     return cachedAdminClient;
   }
 
-  return getSupabaseClient();
+  // Do not silently fall back to public credentials for privileged operations.
+  return null;
 }
 
 export interface SupabaseHealthCheckResult {
