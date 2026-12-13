@@ -1,78 +1,114 @@
 /**
- * Vigil.OS local configuration doctor. Reads your PRIVATE local .env file.
- * Prints ONLY status labels, never environment variable values or secrets.
- *
+ * Checks a PRIVATE local .env without ever printing key values.
+ * Read-only diagnostics: no deployment, chain writes, registry writes, or file uploads.
  * Run: npm run doctor:env
- * No deployment, writes, transactions, or blockchain wallet connections.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { config as loadEnv } from "dotenv";
 import { isAddress, JsonRpcProvider } from "ethers";
 
-const path = resolve(process.cwd(), ".env");
-if (!existsSync(path)) {
-  console.error("MISSING: Private .env file in the project directory.");
-  console.error("Copy .env.project2.example to .env, then populate secrets privately.");
+const file = resolve(process.cwd(), ".env");
+if (!existsSync(file)) {
+  console.error("MISSING: .env in this project folder. Copy .env.project2.example first.");
   process.exit(1);
 }
-loadEnv({ path, quiet: true });
 
-function nonPlaceholder(key) {
-  const value = process.env[key]?.trim() ?? "";
-  return !!value && !/^(REPLACE_|YOUR_|your_|<.*>|change_me|todo|undefined|none$)/i.test(value);
+const raw = readFileSync(file, "utf8");
+const counts = new Map();
+for (const line of raw.split(/\r?\n/)) {
+  const match = line.match(/^\s*([A-Z][A-Z0-9_]*)\s*=/);
+  if (match) counts.set(match[1], (counts.get(match[1]) ?? 0) + 1);
 }
-let missing = 0;
-function check(label, passed, advice) {
-  console.log(`${passed ? "OK" : "MISSING/INVALID"}: ${label}`);
-  if (!passed) {
-    missing++;
-    if (advice) console.log(`  -> ${advice}`);
+loadEnv({ path: file, quiet: true });
+
+const required = name => {
+  const value = process.env[name]?.trim() ?? "";
+  return value && !/^(?:REPLACE_|YOUR_|<.+>|change_me|todo|undefined|none$)/i.test(value);
+};
+let failures = 0;
+function check(label, ok, help) {
+  console.log(`${ok ? "OK" : "MISSING/INVALID"}: ${label}`);
+  if (!ok) {
+    failures++;
+    if (help) console.log(`  -> ${help}`);
   }
 }
+const duplicateKeys = [...counts].filter(([,n])=>n>1).map(([k])=>k);
+check("No duplicated .env keys", duplicateKeys.length === 0,
+  duplicateKeys.length ? `Remove repeated keys: ${duplicateKeys.join(", ")}. One assignment per name.` : "");
+for (const [modern, alias] of [
+  ["SUPABASE_SECRET_KEY","SUPABASE_SERVICE_ROLE_KEY"],
+  ["SUPABASE_PUBLISHABLE_KEY","SUPABASE_ANON_KEY"]
+]) {
+  const a=process.env[modern]?.trim(), b=process.env[alias]?.trim();
+  check(`Consistent ${modern} aliases`, !(a && b && a!==b),
+    `Remove ${alias}; keep only ${modern} from the same project.`);
+}
+
 const url = process.env.SUPABASE_URL?.trim() ?? "";
-check("Supabase Project 2 URL", url === "https://ilkmkypizmvuxsivzada.supabase.co",
-  "Set SUPABASE_URL to the Project 2 URL.");
-check("Supabase publishable/anon key",
-  nonPlaceholder("SUPABASE_PUBLISHABLE_KEY") || nonPlaceholder("SUPABASE_ANON_KEY"),
-  "Set SUPABASE_PUBLISHABLE_KEY from Project 2.");
-check("Supabase SERVER secret key (local app only)",
-  nonPlaceholder("SUPABASE_SECRET_KEY") || nonPlaceholder("SUPABASE_SERVICE_ROLE_KEY"),
-  "Set SUPABASE_SECRET_KEY in this private local .env. Never share or commit it.");
-check("Private evidence bucket name",
-  process.env.SUPABASE_STORAGE_BUCKET === "evidence-vault",
+const project2 = "https://ilkmkypizmvuxsivzada.supabase.co";
+check("Supabase Project 2 URL",url===project2,
+  "The other Supabase URL from your old .env is a different project. Use the Project 2 URL and matching keys.");
+check("Supabase public key",!!(required("SUPABASE_PUBLISHABLE_KEY")||required("SUPABASE_ANON_KEY")),
+  "Set SUPABASE_PUBLISHABLE_KEY for Project 2 privately.");
+check("Supabase server secret",!!(required("SUPABASE_SECRET_KEY")||required("SUPABASE_SERVICE_ROLE_KEY")),
+  "Use a newly rotated Project 2 SUPABASE_SECRET_KEY. Do not share it.");
+check("Private storage bucket",process.env.SUPABASE_STORAGE_BUCKET==="evidence-vault",
   "Set SUPABASE_STORAGE_BUCKET=evidence-vault.");
-
-check("Ethereum network is Sepolia",
-  process.env.VITE_ETH_NETWORK === "sepolia" && Number(process.env.VITE_CHAIN_ID) === 11155111,
+check("Ethereum Sepolia network",
+  process.env.VITE_ETH_NETWORK==="sepolia"&&Number(process.env.VITE_CHAIN_ID)===11155111,
   "Set VITE_ETH_NETWORK=sepolia and VITE_CHAIN_ID=11155111.");
+const address=process.env.VITE_CONTRACT_ADDRESS?.trim()??"";
+check("Deployed Sepolia contract address",!!required("VITE_CONTRACT_ADDRESS")&&isAddress(address)&&!/^0x0{40}$/i.test(address),
+  "Set VITE_CONTRACT_ADDRESS to a verified Sepolia DocumentNotary contract.");
+const rpc=process.env.VITE_ALCHEMY_RPC_URL?.trim()||"https://ethereum-sepolia-rpc.publicnode.com";
+check("Public RPC without embedded API key",!rpc.includes("/v2/")&&!rpc.includes("api_key="),
+  "Use https://ethereum-sepolia-rpc.publicnode.com; VITE_ values are public in browser builds.");
+check("MetaMask-only signing (no server private key)", !required("SEPOLIA_PRIVATE_KEY"),
+  "Remove SEPOLIA_PRIVATE_KEY. The previously shared key must be retired; MetaMask signs locally.");
 
-const contract = process.env.VITE_CONTRACT_ADDRESS?.trim() ?? "";
-check("Sepolia contract address",
-  nonPlaceholder("VITE_CONTRACT_ADDRESS") && isAddress(contract) && !/^0x0{40}$/i.test(contract),
-  "Set VITE_CONTRACT_ADDRESS to the existing verified Sepolia DocumentNotary contract.");
-
-const rpc = process.env.VITE_ALCHEMY_RPC_URL?.trim() ||
-  "https://ethereum-sepolia-rpc.publicnode.com";
-console.log("INFO: Sepolia RPC " +
-  (nonPlaceholder("VITE_ALCHEMY_RPC_URL") ? "configured in .env." : "uses safe public fallback."));
-console.log("INFO: SEPOLIA_PRIVATE_KEY is NOT required for MetaMask browser signing.");
-console.log("INFO: MetaMask installation, connection, wallet balance and approval must be checked inside the browser.");
-if (missing > 0) {
-  console.error(`RESULT: ${missing} required local configuration check(s) failed.`);
-  process.exitCode = 1;
+if (required("ETHERSCAN_API_KEY")||required("VITE_ALCHEMY_API_KEY")) {
+  console.log("WARNING: Unnecessary Etherscan/Alchemy keys found. Remove exposed old keys and rotate them.");
+}
+if (process.env.VIGIL_SEED_CLOUD_FROM_LOCAL==="1") {
+  console.log("WARNING: VIGIL_SEED_CLOUD_FROM_LOCAL=1 can upload existing local records. Use synthetic demo data only.");
+}
+if (failures) {
+  console.error(`RESULT: ${failures} required checks failed. No network or wallet writes were attempted.`);
+  process.exitCode=1;
 } else {
-  console.log("PASS: Required local .env fields are present and plausible (values not disclosed).");
+  let provider;
   try {
-    const provider = new JsonRpcProvider(rpc);
-    const network = await provider.getNetwork();
-    if (network.chainId !== 11155111n) throw Error("Wrong network");
-    const code = await provider.getCode(contract);
-    if (!code || code === "0x") throw Error("No contract bytecode");
-    console.log("PASS: Sepolia RPC responded and configured contract has deployed bytecode.");
-    provider.destroy();
+    provider=new JsonRpcProvider(rpc);
+    const network=await provider.getNetwork();
+    if(network.chainId!==11155111n)throw Error("Not Sepolia");
+    if(await provider.getCode(address)==="0x")throw Error("No contract code");
+    console.log("PASS: Sepolia chain and contract are reachable (read-only).");
   } catch {
-    console.error("ERROR: Sepolia RPC/contract validation failed. Check the public RPC endpoint and selected address.");
-    process.exitCode = 1;
+    console.error("ERROR: Sepolia contract/RPC check failed (read-only).");
+    failures++;
+  } finally {
+    provider?.destroy();
   }
+  try {
+    const {createClient}=await import("@supabase/supabase-js");
+    const key=process.env.SUPABASE_SECRET_KEY?.trim()||process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+    const client=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});
+    const result=await client.from("vigil_registry_snapshot").select("id").eq("id","active").maybeSingle();
+    if(result.error)throw Error("Database rejected credentials");
+    const bucket=await client.storage.getBucket("evidence-vault");
+    if(bucket.error || bucket.data?.public!==false)throw Error("Private evidence bucket unavailable");
+    console.log("PASS: Supabase Project 2 database and private bucket available (read-only).");
+    if(!result.data) {
+      console.log("NOTICE: No active cloud registry yet. Demo remains local until you explicitly initialize cloud data.");
+    } else {
+      console.log("PASS: Active cloud registry exists.");
+    }
+  } catch {
+    console.error("ERROR: Project 2 database or private storage could not be verified with the configured server key.");
+    failures++;
+  }
+  if(failures)process.exitCode=1;
+  else console.log("PASS: Local configuration ready for MetaMask-based Sepolia development.");
 }
