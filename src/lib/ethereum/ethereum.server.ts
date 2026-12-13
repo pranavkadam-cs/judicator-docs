@@ -3,6 +3,7 @@
  *  Direct JSON-RPC calls via Alchemy / Ethers
  * ───────────────────────────────────────────────────────────── */
 
+import "dotenv/config";
 import { ethers } from "ethers";
 import { hexHashToBytes32, DOCUMENT_NOTARY_ABI } from "./contract";
 
