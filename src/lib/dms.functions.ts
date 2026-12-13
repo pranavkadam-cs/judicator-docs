@@ -66,7 +66,13 @@ const assetCategorySchema = z.enum([
 export const fetchSnapshot = createServerFn({ method: "GET" })
   .inputValidator((input) => z.object({ actorId: z.string().optional() }).parse(input))
   .handler(async ({ data }) => {
-    const authenticated = await requireServerActor();
+    let authenticated;
+    try {
+      authenticated = await requireServerActor();
+    } catch (error) {
+      console.error("[Vigil.OS] fetchSnapshot auth check failed:", error instanceof Error ? error.message : "unknown");
+      throw error;
+    }
     const claimed = (data as { actor?: { id?: string } }).actor;
     if (claimed) {
       if (claimed.id !== authenticated.id) throw new Error("Actor identity mismatch.");
@@ -74,7 +80,13 @@ export const fetchSnapshot = createServerFn({ method: "GET" })
     }
     const { getSnapshot } = await import("./dms.server");
     const { canRead } = await import("./dms-types");
-    const snapshot = await getSnapshot(authenticated.id);
+    let snapshot;
+    try {
+      snapshot = await getSnapshot(authenticated.id);
+    } catch (error) {
+      console.error("[Vigil.OS] fetchSnapshot registry retrieval failed:", error instanceof Error ? error.message : "unknown");
+      throw error;
+    }
     const cases = snapshot.cases.filter(c => canRead(authenticated.role, c.classification));
     const caseIds = new Set(cases.map(c => c.id));
     const documents = snapshot.documents.filter(d =>
