@@ -1,5 +1,15 @@
 name: Vigil.OS integration validation
 on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "tests/**"
+      - "e2e/**"
+      - "scripts/doctor-local-env.mjs"
+      - "package.json"
+      - "vite.config.ts"
+      - ".github/workflows/integrate-project2.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -40,6 +50,10 @@ jobs:
         run: npm test
       - name: New NLP tests
         run: npx tsx --test tests/document-intelligence.test.ts
+      - name: Strict Ethereum hash tests
+        run: npx tsx --test tests/ethereum-hash.test.ts
+      - name: Syntax check for private configuration doctor
+        run: node --check scripts/doctor-local-env.mjs
       - name: Production Node build
         run: npm run build
         env:
