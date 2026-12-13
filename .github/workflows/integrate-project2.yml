@@ -35,7 +35,11 @@ jobs:
         run: npm run build
         env:
           VIGIL_NITRO_PRESET: node-server
-      - name: Smoke test Node HTTP backend
+      - name: Install Chromium browser testing
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Smoke test Node HTTP backend and browser authorization
         run: |
           test -f .output/server/index.mjs
           HOST=127.0.0.1 PORT=8080 node .output/server/index.mjs > "${RUNNER_TEMP}/vigil-server.log" 2>&1 &
@@ -46,6 +50,7 @@ jobs:
             sleep 2
           done
           curl -fsS http://127.0.0.1:8080/login >/dev/null
+          E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test
       - if: always()
         uses: actions/upload-artifact@v4
         with:
