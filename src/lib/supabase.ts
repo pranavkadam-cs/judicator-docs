@@ -93,8 +93,8 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 /**
- * Returns a Supabase client with administrative / service-role capabilities
- * (falling back to anon client if service role key is not configured).
+ * Returns a server-only Supabase administrative client.
+ * NEVER fall back to a public key for privileged legal operations.
  */
 export function getSupabaseAdminClient(): SupabaseClient | null {
   const config = getSupabaseConfig();
@@ -158,16 +158,16 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
     };
   }
 
-  const client = getSupabaseAdminClient() || getSupabaseClient();
+  const client = getSupabaseAdminClient();
   if (!client) {
     return {
       configured: false,
       connected: false,
       latencyMs: 0,
-      database: { available: false, tablesFound: false, error: "Failed to initialize client" },
-      storage: { available: false, bucketFound: false, error: "Failed to initialize client" },
-      auth: { available: false, error: "Failed to initialize client" },
-      details: "Failed to create Supabase client instance.",
+      database: { available: false, tablesFound: false, error: "Server-only Supabase secret is missing" },
+      storage: { available: false, bucketFound: false, error: "Server-only Supabase secret is missing" },
+      auth: { available: false, error: "Server-only Supabase secret is missing" },
+      details: "Set SUPABASE_SECRET_KEY in the private server environment.",
     };
   }
 
@@ -221,10 +221,10 @@ export async function checkSupabaseConnection(): Promise<SupabaseHealthCheckResu
     }
 
     result.latencyMs = Date.now() - startTime;
-    result.connected = result.database.available || result.storage.available || result.auth.available;
+    result.connected = result.database.tablesFound && result.storage.bucketFound;
     result.details = result.connected
-      ? `Successfully connected to Supabase (${result.latencyMs}ms). DB: ${result.database.available ? "OK" : "Error"}, Storage: ${result.storage.available ? "OK" : "Error"}`
-      : "Could not reach Supabase services.";
+      ? `Verified private Supabase database + evidence bucket (${result.latencyMs}ms).`
+      : "Incomplete Supabase integration: server DB and private bucket must both be accessible.";
 
     return result;
   } catch (err: any) {
