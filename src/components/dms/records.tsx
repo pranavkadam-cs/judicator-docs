@@ -176,6 +176,21 @@ export function IntakeForm({
         );
       }
 
+      // Never tell users "cloud saved" if the server actually used local fallback.
+      // A missing active Supabase registry previously made uploads look successful
+      // while Project 2 database and private evidence-vault stayed empty.
+      if (result.storage !== "supabase") {
+        toast.warning("File stored locally — NOT uploaded to Supabase", {
+          description: "Cloud storage requires an initialized Project 2 registry and VIGIL_REQUIRE_CLOUD=1 in the private server .env.",
+          duration: 12000,
+        });
+      } else {
+        toast.success("Supabase upload confirmed", {
+          description: "Original file saved in private evidence-vault; metadata saved in the cloud registry.",
+          duration: 6500,
+        });
+      }
+
       setName("");
       setNote("");
       setPayload(null);
@@ -362,7 +377,7 @@ export function DocumentCard({ document: doc }: { document: CaseDocument }) {
 
       <h3 className="mt-2 text-sm font-bold text-foreground">{doc.name}</h3>
       <p className="mt-1 text-xs text-muted-foreground">
-        {doc.category} · {doc.storage === "s3" ? "S3 object store" : "Secure local store"} · updated {formatDate(doc.updatedAt)}
+        {doc.category} · {doc.storage === "supabase" ? "Supabase private vault" : doc.storage === "s3" ? "S3 object store" : doc.storage === "google-cloud" ? "Google Cloud Storage" : "Local-only storage"} · updated {formatDate(doc.updatedAt)}
       </p>
 
       {current ? (
