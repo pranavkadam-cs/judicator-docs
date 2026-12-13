@@ -3,9 +3,9 @@
  * Writes a document SHA-256 hash to the Ethereum blockchain via MetaMask.
  */
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useWriteContract, useWaitForTransactionReceipt, useAccount } from "wagmi";
-import { CONTRACT_ADDRESS, isConfigured } from "./config";
+import { CONTRACT_ADDRESS, isConfigured, CHAIN_ID } from "./config";
 import { DOCUMENT_NOTARY_ABI, hexHashToBytes32 } from "./contract";
 
 export type NotarizeStatus =
@@ -21,7 +21,7 @@ export interface NotarizeResult {
 }
 
 export function useNotarize() {
-  const { address, isConnected } = useAccount();
+  const { address, isConnected, chainId } = useAccount();
   const [status, setStatus] = useState<NotarizeStatus>("idle");
   const [result, setResult] = useState<NotarizeResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -45,7 +45,13 @@ export function useNotarize() {
         return null;
       }
       if (!isConfigured) {
-        setError("Ethereum not configured. Set VITE_ALCHEMY_RPC_URL and VITE_CONTRACT_ADDRESS in .env");
+        setError("Sepolia contract address is missing; configure VITE_CONTRACT_ADDRESS before notarizing.");
+        setStatus("error");
+        return null;
+      }
+      if (CHAIN_ID !== 11155111 || chainId !== 11155111) {
+        setError("Wrong Ethereum network. Select Sepolia (chain 11155111) in MetaMask; mainnet transactions are disabled in this test.");
+        setStatus("error");
         return null;
       }
 
@@ -61,6 +67,7 @@ export function useNotarize() {
           address: CONTRACT_ADDRESS,
           abi: DOCUMENT_NOTARY_ABI,
           functionName: "notarize",
+          chainId: 11155111,
           args: [bytes32Hash, params.documentId, params.documentName],
         });
 
@@ -81,18 +88,25 @@ export function useNotarize() {
         return null;
       }
     },
-    [isConnected, address, writeContractAsync]
+    [isConnected, address, chainId, writeContractAsync]
   );
 
-  // Update status when receipt arrives
-  if (receipt && status === "broadcasting") {
-    setStatus("confirmed");
-    setResult({
-      txHash: receipt.transactionHash,
-      blockNumber: Number(receipt.blockNumber),
-    });
+  // A transaction is not confirmed merely because MetaMask broadcast a hash.
+  // React state must also never be updated during render.
+  useEffect(() => {
+    if (!receipt || status !== "broadcasting") return;
+    if (receipt.status === "success") {
+      setStatus("confirmed");
+      setResult({
+        txHash: receipt.transactionHash,
+        blockNumber: Number(receipt.blockNumber),
+      });
+    } else {
+      setStatus("error");
+      setError("The Sepolia transaction was mined but reverted; no notarization was recorded.");
+    }
     setPendingTxHash(undefined);
-  }
+  }, [receipt, status]);
 
   const reset = useCallback(() => {
     setStatus("idle");
