@@ -18,7 +18,7 @@ function getRpcUrl(): string {
 function getContractAddress(): string {
   return (
     process.env["VITE_CONTRACT_ADDRESS"] ||
-    "0x8F8be67eBFC758d4423fd51c9281fc410493D348"
+    ""
   );
 }
 
@@ -98,7 +98,7 @@ export async function verifyDocumentOnChainServer(
   } catch (err: any) {
     console.error("[Ethereum.server] Error verifying hash on chain:", err);
     return {
-      configured: true,
+      configured: false,
       contractAddress,
       sha256Hash,
       exists: false,
@@ -121,6 +121,7 @@ export async function notarizeDocumentOnChainServer(params: {
   error?: string;
 }> {
   const privateKey = getPrivateKey();
+  if (!getContractAddress()) return { success: false, error: "Verified Sepolia contract address must be configured before notarization." };
   if (!privateKey) {
     return {
       success: false,
@@ -196,9 +197,13 @@ export async function getSepoliaChainStatusServer(): Promise<{
   let deployerAddress: string | undefined;
   let deployerBalanceEth: string | undefined;
   let totalNotarized = 0;
+  let contractVerified = false;
 
   try {
     const provider = createProvider();
+    if (!contractAddress) throw new Error("No Sepolia contract configured.");
+    const code = await provider.getCode(contractAddress);
+    if (code === "0x") throw new Error("No deployed contract bytecode at configured address.");
     const contract = new ethers.Contract(
       contractAddress,
       DOCUMENT_NOTARY_ABI,
@@ -214,18 +219,19 @@ export async function getSepoliaChainStatusServer(): Promise<{
 
     const total = await contract.totalNotarized();
     totalNotarized = Number(total);
+    contractVerified = true;
   } catch (err) {
     console.error("[Ethereum.server] Error getting chain status:", err);
   }
 
   return {
-    configured: Boolean(contractAddress),
+    configured: contractVerified,
     contractAddress,
     deployerAddress,
     deployerBalanceEth,
     totalNotarized,
     network: "sepolia",
     chainId: 11155111,
-    rpcUrl: rpcUrl.replace(/alch_[a-zA-Z0-9]+/, "alch_••••••••"),
+    rpcUrl: (() => { try { return new URL(rpcUrl).origin + "/[redacted]"; } catch { return "[configured]"; } })(),
   };
 }
