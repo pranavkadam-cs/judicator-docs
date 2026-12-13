@@ -16,7 +16,6 @@ import { useVerifyOnChain } from "./useVerifyOnChain";
 import { WalletButton } from "./WalletButton";
 import { etherscanTx, etherscanAddress, CONTRACT_ADDRESS, isConfigured } from "./config";
 import { verifyOnSepoliaFn } from "@/lib/dms.functions";
-import { DeployContractButton } from "./DeployContractModal";
 
 interface NotarizeButtonProps {
   sha256Hash: string;
@@ -71,12 +70,15 @@ export function NotarizeButton({
     return (
       <div className={cn("rounded-sm border border-dashed border-amber-500/30 bg-amber-500/5 p-4 text-center space-y-2", className)}>
         <p className="text-xs text-amber-400 font-bold">
-          Smart Contract Not Deployed Yet
+          Ethereum Sepolia configuration needs attention
         </p>
         <p className="text-[10px] text-muted-foreground">
-          Deploy the <span className="font-mono text-foreground">DocumentNotary.sol</span> contract to Sepolia testnet using MetaMask.
+          A DocumentNotary contract is already deployed on Sepolia. Check
+          <span className="font-mono text-foreground"> VITE_ETH_NETWORK=sepolia</span>,
+          <span className="font-mono text-foreground"> VITE_CHAIN_ID=11155111</span> and
+          your contract address in the private .env, then restart the local app.
+          Do not deploy another contract.
         </p>
-        <DeployContractButton />
       </div>
     );
   }
