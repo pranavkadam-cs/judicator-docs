@@ -15,6 +15,14 @@ async function login(page: Page, email: string, password: string) {
 }
 
 test("admin signs in, receives HttpOnly session, and sees permitted case files", async ({ page }) => {
+  const networkEvents: string[] = [];
+  page.on("response", (res) => {
+    const type = res.request().resourceType();
+    if ((type === "fetch" || type === "xhr") && networkEvents.length < 35) {
+      networkEvents.push(`${res.status()} ${new URL(res.url()).pathname}`);
+    }
+  });
+  page.on("requestfailed", req => networkEvents.push(`FAILED ${new URL(req.url()).pathname} ${req.failure()?.errorText}`));
   await login(page, "admin@vigil.os", "admin123");
   const cookie = (await page.context().cookies()).find(c => c.name === "vigil_session");
   expect(cookie, "server login must create a session cookie").toBeDefined();
@@ -29,7 +37,7 @@ test("admin signs in, receives HttpOnly session, and sees permitted case files",
     const url = page.url();
     const consoleErrors = await page.evaluate(() =>
       (window as any).__vigilDebugErrors ?? []);
-    throw new Error(`Admin case not visible at ${url}. Body: ${snapshot.slice(0, 3000)} Console: ${JSON.stringify(consoleErrors)}. Cause: ${String(error)}`);
+    throw new Error(`Admin case not visible at ${url}. Network: ${networkEvents.join(" | ")} Body: ${snapshot.slice(0, 3000)} Console: ${JSON.stringify(consoleErrors)}. Cause: ${String(error)}`);
   }
 });
 
