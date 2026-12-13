@@ -255,12 +255,19 @@ export function NotarizeButton({
         </button>
       </div>
 
-      {/* Wallet connection banner if not connected */}
+      {/* No wallet is needed to use the DMS or independently verify a hash.
+          Only a real, NEW on-chain transaction requires wallet approval. */}
       {!isConnected && (
-        <div className="flex items-center justify-between rounded-sm border border-border bg-muted/20 px-3 py-2">
-          <span className="text-[10px] font-mono text-muted-foreground">
-            Connect your MetaMask test wallet to approve a Sepolia transaction.
-          </span>
+        <div className="rounded-sm border border-border bg-muted/20 px-3 py-3 space-y-2">
+          <div className="text-xs font-semibold text-foreground">
+            Wallet optional — document features and verification still work.
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            You can upload and review documents, check SHA-256 integrity, and use
+            &quot;Check On-Chain&quot; above without MetaMask. To record a new
+            permanent Sepolia transaction, install and connect a wallet with
+            Sepolia test ETH, then approve that transaction in your wallet.
+          </p>
           <WalletButton />
         </div>
       )}
