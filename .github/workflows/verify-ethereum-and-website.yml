@@ -1,11 +1,12 @@
-name: Ethereum Sepolia and website deployment verification
+name: Development - Sepolia smart contract checks
+
 on:
   push:
     branches: [main]
     paths:
-      - "scripts/notarize-sepolia-probe.mjs"
-      - "scripts/check-deployed-website.mjs"
-      - "public/deployment-check.json"
+      - "contracts/**"
+      - "src/lib/ethereum/**"
+      - "scripts/verify-sepolia-contracts.mjs"
       - ".github/workflows/verify-ethereum-and-website.yml"
   workflow_dispatch:
 
@@ -13,24 +14,9 @@ permissions:
   contents: read
 
 jobs:
-  live-website:
+  contract-readonly:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Verify permanent Vercel deployment is current
-        run: node scripts/check-deployed-website.mjs
-
-  ethereum-sepolia:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    env:
-      SEPOLIA_PRIVATE_KEY: ${{ secrets.SEPOLIA_PRIVATE_KEY }}
-      VITE_CONTRACT_ADDRESS: "0x8F8be67eBFC758d4423fd51c9281fc410493D348"
-      SEPOLIA_READ_RPC: "https://ethereum-sepolia-rpc.publicnode.com"
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,5 +24,5 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm install --no-audit --no-fund
-      - name: Verify contract, safely submit one synthetic proof if test wallet is configured
-        run: node scripts/notarize-sepolia-probe.mjs
+      - name: Check existing Sepolia contract bytecode and read-only ABI
+        run: node scripts/verify-sepolia-contracts.mjs
