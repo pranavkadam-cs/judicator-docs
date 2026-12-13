@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import { useServerFn } from "@tanstack/react-start";
 import {
@@ -53,6 +53,24 @@ export function NotarizeButton({
   const serverNotarize = useServerFn(notarizeOnSepoliaFn);
   const serverVerify = useServerFn(verifyOnSepoliaFn);
 
+  const lastCompletedHash = useRef<string | null>(null);
+  // Only report notarization as completed after the wallet transaction receipt
+  // is mined successfully, not when the initial broadcast returns a hash.
+  useEffect(() => {
+    if (status !== "confirmed" || !result?.txHash ||
+        lastCompletedHash.current === result.txHash) return;
+    lastCompletedHash.current = result.txHash;
+    toast.success("Ethereum Sepolia notarization confirmed.", {
+      description: `Mined in block #${result.blockNumber}`,
+      action: {
+        label: "View on Etherscan",
+        onClick: () => window.open(etherscanTx(result.txHash), "_blank"),
+      },
+    });
+    void refetch();
+    onNotarized?.();
+  }, [status, result?.txHash, result?.blockNumber, refetch, onNotarized]);
+
   if (!isConfigured) {
     return (
       <div className={cn("rounded-sm border border-dashed border-amber-500/30 bg-amber-500/5 p-4 text-center space-y-2", className)}>
@@ -77,10 +95,8 @@ export function NotarizeButton({
           onClick: () => window.open(etherscanTx(txHash), "_blank"),
         },
       });
-      setTimeout(() => {
-        void refetch();
-        onNotarized?.();
-      }, 5000);
+      // Confirmation and UI refresh are handled by the receipt effect above.
+      // Broadcasting alone is NOT proof that the transaction succeeded.
     }
   }
 
