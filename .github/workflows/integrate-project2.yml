@@ -40,6 +40,8 @@ jobs:
         run: npm run build
         env:
           VIGIL_NITRO_PRESET: node-server
+      - name: Isolate browser test registry from mutations made by unit tests
+        run: rm -rf .data
       - name: Install Chromium browser testing
         run: |
           npm install --no-save --package-lock=false @playwright/test@1.51.1
