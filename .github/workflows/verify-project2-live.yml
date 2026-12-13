@@ -3,6 +3,11 @@ name: Project 2 real Supabase read-write verification
 on:
   push:
     branches: [main]
+    paths:
+      - "src/lib/supabase*"
+      - "src/lib/registry.server.ts"
+      - "scripts/test-project2-connection.mts"
+      - ".github/workflows/verify-project2-live.yml"
   workflow_dispatch:
 
 permissions:
