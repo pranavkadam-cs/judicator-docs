@@ -744,6 +744,9 @@ export const notarizeOnSepoliaFn = createServerFn({ method: "POST" })
       if (claimed.id !== authenticated.id) throw new Error("Actor identity mismatch.");
       Object.assign(claimed, authenticated);
     }
+    if (process.env["VIGIL_ENABLE_SEPOLIA_RELAY"] !== "1") {
+      throw new Error("Server-relayed notarization is disabled for development. Connect MetaMask and approve transactions in your wallet.");
+    }
     const { notarizeDocumentOnChainServer } = await import("./ethereum/ethereum.server");
     if (authenticated.role !== "ADMIN" && authenticated.role !== "INVESTIGATOR") {
       throw new Error("Notarization requires authorized investigator or administrator.");
