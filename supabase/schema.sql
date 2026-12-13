@@ -7,6 +7,20 @@
 -- 1. Enable pgcrypto for cryptographic hashing & UUIDs
 create extension if not exists "pgcrypto";
 
+-- Eliminate policies left behind by earlier public demo schema versions.
+drop policy if exists "Allow all access to registry snapshot" on public.vigil_registry_snapshot;
+drop policy if exists "Allow read/write access to vigil_users" on public.vigil_users;
+drop policy if exists "Allow read/write access to vigil_cases" on public.vigil_cases;
+drop policy if exists "Allow read/write access to vigil_documents" on public.vigil_documents;
+drop policy if exists "Allow read/write access to vigil_audit_events" on public.vigil_audit_events;
+drop policy if exists "Allow read/write access to vigil_assets" on public.vigil_assets;
+drop policy if exists "Allow read/write access to vigil_notifications" on public.vigil_notifications;
+drop policy if exists "Public Access to Evidence Vault Objects" on storage.objects;
+drop policy if exists "Allow Upload to Evidence Vault" on storage.objects;
+drop policy if exists "Allow Update in Evidence Vault" on storage.objects;
+drop policy if exists "Allow Delete in Evidence Vault" on storage.objects;
+
+
 -- ─────────────────────────────────────────────────────────────
 -- 2. Registry Snapshot Table (Atomic State Synchronization)
 -- ─────────────────────────────────────────────────────────────
