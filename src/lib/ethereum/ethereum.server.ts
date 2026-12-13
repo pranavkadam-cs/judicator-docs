@@ -5,7 +5,7 @@
 
 import "dotenv/config";
 import { ethers } from "ethers";
-import { hexHashToBytes32, DOCUMENT_NOTARY_ABI } from "./contract";
+import { hexHashToBytes32, DOCUMENT_NOTARY_ABI, privacySafeNotaryMetadata } from "./contract";
 
 function getRpcUrl(): string {
   return (
@@ -152,10 +152,11 @@ export async function notarizeDocumentOnChainServer(params: {
       };
     }
 
+    const publicMetadata = privacySafeNotaryMetadata(params.sha256Hash);
     const tx = await contract.notarize(
       bytes32Hash,
-      params.documentId,
-      params.documentName
+      publicMetadata.documentId,
+      publicMetadata.documentName
     );
 
     const receipt = await tx.wait(1); // wait for 1 confirmation
