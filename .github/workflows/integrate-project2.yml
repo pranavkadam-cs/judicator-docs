@@ -24,7 +24,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - name: Remove any historical demo evidence before testing
         run: rm -rf .data
       - name: Existing integrity/OCR tests
@@ -62,6 +62,6 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-      - run: npm ci
+      - run: npm install --no-audit --no-fund
       - name: Check reported Sepolia addresses (read-only; no wallet)
         run: node scripts/verify-sepolia-contracts.mjs
