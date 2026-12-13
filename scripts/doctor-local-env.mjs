@@ -108,9 +108,15 @@ if (failures) {
     if(bucket.error || bucket.data?.public!==false)throw Error("Private evidence bucket unavailable");
     console.log("PASS: Supabase Project 2 database and private bucket available (read-only).");
     if(!result.data) {
-      console.log("NOTICE: No active cloud registry yet. Demo remains local until you explicitly initialize cloud data.");
+      console.log("ACTION REQUIRED: Supabase active registry is missing. New uploads would otherwise remain LOCAL.");
+      console.log("  -> Run npm run cloud:init:demo to create a fresh DEMO-ONLY registry without migrating local files.");
+      console.log("  -> Then set VIGIL_REQUIRE_CLOUD=1 and restart npm run dev.");
+      if(process.env.VIGIL_REQUIRE_CLOUD==="1") failures++;
     } else {
-      console.log("PASS: Active cloud registry exists.");
+      console.log("PASS: Active Supabase cloud registry exists.");
+      if(process.env.VIGIL_REQUIRE_CLOUD!=="1") {
+        console.log("NOTICE: For fail-closed cloud writes, set VIGIL_REQUIRE_CLOUD=1.");
+      }
     }
   } catch {
     console.error("ERROR: Project 2 database or private storage could not be verified with the configured server key.");
