@@ -25,6 +25,29 @@
 
 ---
 
+## 🧰 First-run local demo for buyers (no wallet required)
+
+**You can evaluate the core document management application without MetaMask, Alchemy, Supabase secrets or deployment.**
+
+On Windows, install [Node.js 22 LTS](https://nodejs.org/), extract the complete
+repository and double-click **`START-VIGIL.cmd`**. It installs dependencies if
+needed and runs Vigil.OS at **http://localhost:8080/login**.
+
+Alternatively, open a terminal next to `package.json` and run
+`npm install` followed by `npm run dev`.
+
+**MetaMask is optional.** The wallet-free demo supports document management,
+local OCR, integrity checks, local audit verification and read-only Ethereum
+Sepolia checks. You only need your **own** wallet and Sepolia test ETH to
+approve a **new** blockchain notarization transaction.
+
+For handoff, troubleshooting, and **production security requirements**, see
+[Buyer quickstart and handoff](docs/buyer-quickstart.md). This academic/demo
+configuration is **not** a turnkey production-grade multi-tenant installation;
+do not distribute private `.env` files, test credentials or signing keys.
+
+---
+
 ## 📑 Table of Contents
 
 - [Overview](#-overview)
