@@ -54,6 +54,8 @@ jobs:
         run: npx tsx --test tests/ethereum-hash.test.ts
       - name: Syntax check for private configuration doctor
         run: node --check scripts/doctor-local-env.mjs
+      - name: Private environment security regression tests
+        run: node --test tests/doctor-env.test.mjs
       - name: Production Node build
         run: npm run build
         env:
