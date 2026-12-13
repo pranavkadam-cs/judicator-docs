@@ -20,9 +20,20 @@ for (const address of reportedAddresses) {
       console.log(`${address}: NO DEPLOYED CONTRACT CODE`);
       continue;
     }
-    const c = new Contract(address, ["function totalNotarized() view returns (uint256)"], provider);
-    const count = await c.totalNotarized();
-    console.log(`${address}: verified callable DocumentNotary.totalNotarized() = ${count.toString()}`);
+    const c = new Contract(address, [
+      "function totalNotarized() view returns (uint256)",
+      "function owner() view returns (address)",
+      "function verify(bytes32) view returns (bool exists, string documentId, string documentName, address notarizedBy, uint256 timestamp)",
+    ], provider);
+    const [count, owner, blank] = await Promise.all([
+      c.totalNotarized(),
+      c.owner(),
+      c.verify("0x" + "00".repeat(32)),
+    ]);
+    if (!owner || !owner.startsWith("0x") || typeof blank.exists !== "boolean") {
+      throw new Error("Notary contract ABI incompatible with Vigil.OS.");
+    }
+    console.log(`${address}: valid ABI; totalNotarized=${count.toString()}, owner=${owner}`);
     successes++;
   } catch (err) {
     console.log(`${address}: verification failed: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
