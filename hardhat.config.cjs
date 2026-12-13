@@ -5,7 +5,7 @@ const SEPOLIA_RPC_URL =
   process.env.VITE_ALCHEMY_RPC_URL ||
   (process.env.VITE_ALCHEMY_API_KEY
     ? `https://eth-sepolia.g.alchemy.com/v2/${process.env.VITE_ALCHEMY_API_KEY}`
-    : "https://eth-sepolia.g.alchemy.com/v2/alch_LNlcOt3tW2qjATVThzJLI");
+    : "https://ethereum-sepolia-rpc.publicnode.com");
 
 
 const PRIVATE_KEY = (process.env.SEPOLIA_PRIVATE_KEY || "").trim();
