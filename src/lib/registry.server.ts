@@ -86,8 +86,8 @@ export async function loadRegistry(): Promise<Registry> {
   const local = await loadFromFile();
   if (local) {
     memory = local;
-    // If Supabase is configured but was empty, seed Supabase from local file
-    if (isSupabaseConfigured()) {
+    // Do not copy an existing local registry to the cloud without explicit operator opt-in.
+    if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
       void saveRegistryToSupabase(local);
     }
     return local;
@@ -98,7 +98,8 @@ export async function loadRegistry(): Promise<Registry> {
   memory = seeded;
   await saveToFile(seeded);
 
-  if (isSupabaseConfigured()) {
+  // Demo seed data remains local unless explicitly opted into cloud import.
+  if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
     void saveRegistryToSupabase(seeded);
   }
 
