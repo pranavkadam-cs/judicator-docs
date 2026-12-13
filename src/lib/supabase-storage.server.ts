@@ -47,7 +47,7 @@ async function ensureBucketExists(): Promise<boolean> {
     }
     // Attempt to create bucket (allowedMimeTypes: null = accept any format)
     const { error } = await client.storage.createBucket(config.bucket, {
-      public: true,
+      public: false,
       fileSizeLimit: 52428800, // 50MB
       allowedMimeTypes: null,
     });
@@ -100,16 +100,11 @@ export async function uploadToSupabaseStorage(
       };
     }
 
-    // Generate public or signed URL
-    const { data: publicData } = client.storage
-      .from(config.bucket)
-      .getPublicUrl(cleanPath);
-
+    // Legal evidence is private. Return no globally accessible URL.
     return {
       success: true,
       objectKey: cleanPath,
       bucket: config.bucket,
-      publicUrl: publicData?.publicUrl,
       sha256Hash,
       sizeBytes: normalizedBuffer.length,
     };
@@ -182,12 +177,8 @@ export async function getSupabaseDownloadUrl(
       return signedData.signedUrl;
     }
 
-    // Fall back to public URL
-    const { data: publicData } = client.storage
-      .from(config.bucket)
-      .getPublicUrl(cleanPath);
-
-    return publicData?.publicUrl || null;
+    // Never expose confidential records through a public URL.
+    return null;
   } catch {
     return null;
   }

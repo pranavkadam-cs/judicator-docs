@@ -4,7 +4,7 @@
  *  page images for scanned PDFs to feed into OCR.
  * ───────────────────────────────────────────────────────────── */
 
-import { PDFParse } from "pdf-parse";
+// Load PDF parser only during a PDF operation; prevents startup-time ESM/CJS issues.
 
 export interface PDFExtractionResult {
   hasSelectableText: boolean;
@@ -29,6 +29,7 @@ export async function extractFromPdf(pdfBuffer: Buffer): Promise<PDFExtractionRe
 
   let parser: any = null;
   try {
+    const { PDFParse } = await import("pdf-parse");
     parser = new PDFParse({ data: pdfBuffer });
     const textResult = await parser.getText();
 

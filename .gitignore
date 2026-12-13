@@ -43,3 +43,8 @@ dist-ssr
 artifacts/
 cache/
 
+
+# Private evidence files and local runtime state
+.data/
+playwright-report/
+test-results/

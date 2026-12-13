@@ -1,0 +1,83 @@
+name: Vigil.OS integration validation
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vigil-project2-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      OCR_PROVIDER: tesseract
+      VIGIL_DEBUG_AUTH: "1"
+      SUPABASE_URL: ""
+      SUPABASE_SECRET_KEY: ""
+      VITE_CONTRACT_ADDRESS: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Refuse tracked private runtime data, evidence or signing keys
+        run: |
+          if [ -n "$(git ls-files -- .data)" ]; then
+            echo "::error::Runtime .data files must be untracked before merging."
+            exit 1
+          fi
+      - name: Remove any historical demo evidence before testing
+        run: rm -rf .data
+      - name: Existing integrity/OCR tests
+        run: npm test
+      - name: New NLP tests
+        run: npx tsx --test tests/document-intelligence.test.ts
+      - name: Production Node build
+        run: npm run build
+        env:
+          VIGIL_NITRO_PRESET: node-server
+      - name: Isolate browser test registry from mutations made by unit tests
+        run: rm -rf .data
+      - name: Install Chromium browser testing
+        run: |
+          npm install --no-save --package-lock=false @playwright/test@1.51.1
+          npx playwright install --with-deps chromium
+      - name: Smoke test Node HTTP backend and browser authorization
+        run: |
+          test -f .output/server/index.mjs
+          HOST=127.0.0.1 PORT=8080 node .output/server/index.mjs > "${RUNNER_TEMP}/vigil-server.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/login >/dev/null; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8080/login >/dev/null
+          E2E_BASE_URL=http://127.0.0.1:8080 npx playwright test || { echo "=== Application server diagnostics ==="; tail -n 100 "${RUNNER_TEMP}/vigil-server.log"; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-smoke-log
+          path: ${{ runner.temp }}/vigil-server.log
+          if-no-files-found: ignore
+  sepolia-readonly:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Check reported Sepolia addresses (read-only; no wallet)
+        run: node scripts/verify-sepolia-contracts.mjs

@@ -1,0 +1,34 @@
+name: Project 2 real Supabase read-write verification
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-project2:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: https://ilkmkypizmvuxsivzada.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_WDLWsHTX1rGSoi-QlTHFVQ_58TT6sD3
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_PROJECT2_SECRET_KEY }}
+      SUPABASE_STORAGE_BUCKET: evidence-vault
+      VIGIL_SEED_CLOUD_FROM_LOCAL: "0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Confirm secret is configured privately
+        run: |
+          if [ -z "${SUPABASE_SECRET_KEY}" ]; then
+            echo "::error::Add SUPABASE_PROJECT2_SECRET_KEY under GitHub Repository Settings > Secrets and variables > Actions, then run this workflow again."
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Actual Supabase server client round trip (synthetic, temporary)
+        run: npx tsx scripts/test-project2-connection.mts

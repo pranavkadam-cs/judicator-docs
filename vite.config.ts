@@ -37,7 +37,7 @@ export default viteDefineConfig(({ command, mode }) => {
   if (command === "build") {
     plugins.push(
       nitro({
-        defaultPreset: "cloudflare-module",
+        defaultPreset: process.env["VIGIL_NITRO_PRESET"] === "node-server" ? "node-server" : "cloudflare-module",
       }),
     );
   }

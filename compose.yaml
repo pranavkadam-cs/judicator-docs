@@ -1,0 +1,12 @@
+# Private one-instance academic demonstration. Never expose real legal evidence here.
+services:
+  vigil:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    env_file: .env
+    volumes:
+      - vigil_local_data:/app/.data
+    restart: unless-stopped
+volumes:
+  vigil_local_data:

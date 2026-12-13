@@ -5,6 +5,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { ROLES } from "./dms-types";
+import { getCookie, setCookie, deleteCookie } from "@tanstack/react-start/server";
+
+const SESSION_COOKIE = "vigil_session";
 
 export const loginFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
@@ -21,6 +24,13 @@ export const loginFn = createServerFn({ method: "POST" })
     if ("error" in result) {
       return { success: false as const, error: result.error };
     }
+    setCookie(SESSION_COOKIE, result.sessionId, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 24 * 60 * 60,
+    });
     return {
       success: true as const,
       sessionId: result.sessionId,
@@ -40,7 +50,11 @@ export const logoutFn = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { logoutUser } = await import("./auth.server");
+    if (!getCookie(SESSION_COOKIE) || getCookie(SESSION_COOKIE) !== data.sessionId) {
+      throw new Error("Invalid session.");
+    }
     await logoutUser(data.sessionId);
+    deleteCookie(SESSION_COOKIE, { path: "/" });
     return { success: true };
   });
 
@@ -50,6 +64,7 @@ export const getSessionFn = createServerFn({ method: "GET" })
   )
   .handler(async ({ data }) => {
     const { getCurrentUserFromSession } = await import("./auth.server");
+    if (!getCookie(SESSION_COOKIE) || getCookie(SESSION_COOKIE) !== data.sessionId) return null;
     const actor = await getCurrentUserFromSession(data.sessionId);
     return actor;
   });
@@ -68,6 +83,7 @@ export const changePasswordFn = createServerFn({ method: "POST" })
     const { validateSession, changeUserPassword } = await import(
       "./auth.server"
     );
+    if (getCookie(SESSION_COOKIE) !== data.sessionId) throw new Error("Invalid session.");
     const session = validateSession(data.sessionId);
     if (!session) throw new Error("Session expired. Please log in again.");
     return changeUserPassword(
@@ -93,6 +109,7 @@ export const createUserFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { validateSession, createUser } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
+    if (getCookie(SESSION_COOKIE) !== data.sessionId) throw new Error("Invalid session.");
     const session = validateSession(data.sessionId);
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();
@@ -128,6 +145,7 @@ export const updateUserFn = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { validateSession, updateUser } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
+    if (getCookie(SESSION_COOKIE) !== data.sessionId) throw new Error("Invalid session.");
     const session = validateSession(data.sessionId);
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();
@@ -154,6 +172,7 @@ export const listUsersFn = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const { validateSession } = await import("./auth.server");
     const { loadRegistry } = await import("./registry.server");
+    if (getCookie(SESSION_COOKIE) !== data.sessionId) throw new Error("Invalid session.");
     const session = validateSession(data.sessionId);
     if (!session) throw new Error("Session expired.");
     const reg = await loadRegistry();

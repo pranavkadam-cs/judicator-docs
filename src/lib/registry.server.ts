@@ -17,6 +17,8 @@ export const REGISTRY_KEY = "vigil/registry.json";
 
 /** In-memory fallback store. */
 let memory: Registry | null = null;
+/** Guard against accidentally replicating legacy local evidence into a new cloud project. */
+let remoteRegistryLoaded = false;
 
 /** Attempt to load from the local file system (Node.js environments). */
 async function loadFromFile(): Promise<Registry | null> {
@@ -60,6 +62,7 @@ export async function loadRegistry(): Promise<Registry> {
       const supabaseReg = await loadRegistryFromSupabase();
       if (supabaseReg && Array.isArray(supabaseReg.cases)) {
         memory = supabaseReg;
+        remoteRegistryLoaded = true;
         // Mirror to local file for offline resilience
         void saveToFile(supabaseReg);
         return supabaseReg;
@@ -86,9 +89,9 @@ export async function loadRegistry(): Promise<Registry> {
   const local = await loadFromFile();
   if (local) {
     memory = local;
-    // If Supabase is configured but was empty, seed Supabase from local file
-    if (isSupabaseConfigured()) {
-      void saveRegistryToSupabase(local);
+    // Do not copy an existing local registry to the cloud without explicit operator opt-in.
+    if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
+      remoteRegistryLoaded = await saveRegistryToSupabase(local);
     }
     return local;
   }
@@ -98,8 +101,9 @@ export async function loadRegistry(): Promise<Registry> {
   memory = seeded;
   await saveToFile(seeded);
 
-  if (isSupabaseConfigured()) {
-    void saveRegistryToSupabase(seeded);
+  // Demo seed data remains local unless explicitly opted into cloud import.
+  if (isSupabaseConfigured() && process.env["VIGIL_SEED_CLOUD_FROM_LOCAL"] === "1") {
+    remoteRegistryLoaded = await saveRegistryToSupabase(seeded);
   }
 
   return seeded;
@@ -113,7 +117,7 @@ export async function saveRegistry(reg: Registry): Promise<void> {
   void saveToFile(reg);
 
   // If Supabase is active, persist to PostgreSQL
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && remoteRegistryLoaded) {
     try {
       const ok = await saveRegistryToSupabase(reg);
       if (ok) return;
@@ -131,7 +135,7 @@ export async function saveRegistry(reg: Registry): Promise<void> {
 }
 
 export function storageMode(): "supabase" | "google-cloud" | "s3" | "local" {
-  if (isSupabaseConfigured()) {
+  if (isSupabaseConfigured() && remoteRegistryLoaded) {
     return "supabase";
   }
   if (isGoogleCloudStorageConfigured()) {
