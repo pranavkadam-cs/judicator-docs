@@ -87,6 +87,22 @@ export function hexHashToBytes32(hexHash: string): `0x${string}` {
   return `0x${hex.toLowerCase()}` as `0x${string}`;
 }
 
+/**
+ * On-chain names and IDs are PUBLIC FOREVER, even on Sepolia. Never transmit
+ * real case titles, witness names or internal document identifiers.
+ * The document SHA-256 itself is the authoritative link for verification.
+ */
+export function privacySafeNotaryMetadata(sha256Hash: string): {
+  documentId: string;
+  documentName: string;
+} {
+  const digest = hexHashToBytes32(sha256Hash);
+  return {
+    documentId: `vigil-hash-${digest.slice(2, 18)}`,
+    documentName: "Vigil.OS private evidence digest",
+  };
+}
+
 /** Convert a bytes32 value back to a hex string */
 export function bytes32ToHexHash(bytes32: string): string {
   return bytes32.startsWith("0x") ? bytes32.slice(2) : bytes32;
