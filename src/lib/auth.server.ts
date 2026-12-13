@@ -69,11 +69,16 @@ export async function verifyPassword(
 
 // ── Session management ──────────────────────────────────────
 
-/** In-memory session store. Sessions survive hot-reload but not server restart. */
-const sessions = new Map<
-  string,
-  { userId: string; role: Role; expiresAt: number }
->();
+/** Session store shared across split server-function modules in one Node process.
+ * This is for the single-process academic demonstration only; production needs
+ * durable session storage shared between instances.
+ */
+type VigilSession = { userId: string; role: Role; expiresAt: number };
+const globalSessionStore = globalThis as typeof globalThis & {
+  __vigilOsSessionMap?: Map<string, VigilSession>;
+};
+const sessions =
+  (globalSessionStore.__vigilOsSessionMap ??= new Map<string, VigilSession>());
 
 function generateSessionId(): string {
   return buf2hex(crypto.getRandomValues(new Uint8Array(32)).buffer as ArrayBuffer);
