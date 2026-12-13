@@ -8,6 +8,7 @@ on:
       - "src/lib/ethereum/**"
       - "scripts/verify-sepolia-contracts.mjs"
       - "scripts/test-local-notarization.cjs"
+      - "tests/ethereum-hash.test.ts"
       - ".github/workflows/verify-ethereum-and-website.yml"
   workflow_dispatch:
 
@@ -41,6 +42,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm install --no-audit --no-fund
+      - name: Test strict SHA-256 digest encoding
+        run: npx tsx --test tests/ethereum-hash.test.ts
       - name: Compile Solidity contract in test environment
         run: npx hardhat compile --config hardhat.config.cjs
       - name: Mine signed Ethereum transactions in isolated local Hardhat EVM
