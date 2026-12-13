@@ -17,10 +17,10 @@ const base = [
   "VITE_CONTRACT_ADDRESS=0x8F8be67eBFC758d4423fd51c9281fc410493D348",
   "VIGIL_SEED_CLOUD_FROM_LOCAL=0",
 ];
-function run(extra) {
+function run(extra, omitKeys = []) {
   const temp = mkdtempSync(join(tmpdir(), "vigil-env-doctor-"));
   try {
-    writeFileSync(join(temp, ".env"), [...base, ...extra].join("\n"));
+    writeFileSync(join(temp, ".env"), [...base.filter(line => !omitKeys.includes(line.split("=")[0])), ...extra].join("\n"));
     return spawnSync(process.execPath, [program], {
       cwd: temp,
       encoding: "utf8",
@@ -51,8 +51,8 @@ test("server wallet secret is not accepted for MetaMask-only development", () =>
   assert.doesNotMatch(r.stdout + r.stderr, new RegExp(badWallet));
 });
 test("wrong Supabase project is identified before attempting to connect", () => {
-  const r = run(["SUPABASE_URL=https://other.invalid"]);
+  const r = run(["SUPABASE_URL=https://other.invalid"], ["SUPABASE_URL"]);
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /duplicated .* keys|No duplicated .env keys/i);
+  assert.match(r.stdout, /MISSING\/INVALID: Supabase Project 2 URL/);
   assert.doesNotMatch(r.stdout + r.stderr, /sb_secret_FAKE_TEST_ONLY/);
 });
