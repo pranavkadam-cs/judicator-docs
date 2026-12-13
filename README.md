@@ -41,6 +41,11 @@ local OCR, integrity checks, local audit verification and read-only Ethereum
 Sepolia checks. You only need your **own** wallet and Sepolia test ETH to
 approve a **new** blockchain notarization transaction.
 
+**Storage is local by default.** To send NEW PDF uploads to the private
+Supabase Project 2 backend, follow [Supabase cloud upload activation](docs/cloud-storage-setup.md)
+and enable fail-closed cloud mode in your PRIVATE server `.env`.
+An upload that succeeds in local-demo mode is **not** a cloud upload.
+
 For handoff, troubleshooting, and **production security requirements**, see
 [Buyer quickstart and handoff](docs/buyer-quickstart.md). This academic/demo
 configuration is **not** a turnkey production-grade multi-tenant installation;
