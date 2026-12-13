@@ -1,6 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
 async function login(page: Page, email: string, password: string) {
+  await page.addInitScript(() => {
+    (window as any).__vigilDebugErrors = [];
+    window.addEventListener("error", event => (window as any).__vigilDebugErrors.push(event.message));
+    window.addEventListener("unhandledrejection", event => (window as any).__vigilDebugErrors.push(String(event.reason)));
+  });
   await page.goto("/login");
   await page.locator("#email").fill(email);
   await page.locator("#password").fill(password);
@@ -16,7 +21,16 @@ test("admin signs in, receives HttpOnly session, and sees permitted case files",
   expect(cookie?.httpOnly).toBe(true);
   expect(cookie?.sameSite).toBe("Lax");
   await page.goto("/cases");
-  await expect(page.getByRole("heading", { name: /Operation Silver Spoke/i })).toBeVisible();
+  const title = page.getByRole("heading", { name: /Operation Silver Spoke/i });
+  try {
+    await expect(title).toBeVisible();
+  } catch (error) {
+    const snapshot = await page.locator("body").innerText();
+    const url = page.url();
+    const consoleErrors = await page.evaluate(() =>
+      (window as any).__vigilDebugErrors ?? []);
+    throw new Error(`Admin case not visible at ${url}. Body: ${snapshot.slice(0, 3000)} Console: ${JSON.stringify(consoleErrors)}. Cause: ${String(error)}`);
+  }
 });
 
 test("viewer is denied confidential dossier metadata", async ({ page }) => {
