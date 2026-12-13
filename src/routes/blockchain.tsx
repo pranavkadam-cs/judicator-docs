@@ -496,14 +496,14 @@ function BlockchainPage() {
               </div>
               <div className="font-mono text-[11px] space-y-1">
                 <EnvRow
-                  label="VITE_ALCHEMY_RPC_URL"
-                  value={import.meta.env["VITE_ALCHEMY_RPC_URL"] ? `${String(import.meta.env["VITE_ALCHEMY_RPC_URL"]).slice(0, 42)}…` : "Not Set"}
-                  ok={Boolean(import.meta.env["VITE_ALCHEMY_RPC_URL"])}
+                  label="Sepolia RPC"
+                  value={import.meta.env["VITE_ALCHEMY_RPC_URL"] ? "Custom RPC configured" : "Public RPC (default)"}
+                  ok={true}
                 />
                 <EnvRow
-                  label="VITE_ALCHEMY_API_KEY"
-                  value={import.meta.env["VITE_ALCHEMY_API_KEY"] ? `${String(import.meta.env["VITE_ALCHEMY_API_KEY"]).slice(0, 12)}…` : "Not Set"}
-                  ok={Boolean(import.meta.env["VITE_ALCHEMY_API_KEY"])}
+                  label="Alchemy API key"
+                  value="Not required for read-only verification"
+                  ok={true}
                 />
                 <EnvRow label="VITE_ETH_NETWORK" value={ETH_NETWORK} ok={true} />
                 <EnvRow
