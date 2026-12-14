@@ -1,0 +1,35 @@
+name: Project 2 application cloud upload proof
+on:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/verify-project2-app-upload.mts"
+      - ".github/workflows/verify-project2-app-upload.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: project2-synthetic-app-upload
+  cancel-in-progress: false
+jobs:
+  synthetic-app-upload:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      SUPABASE_URL: https://ilkmkypizmvuxsivzada.supabase.co
+      SUPABASE_PUBLISHABLE_KEY: sb_publishable_WDLWsHTX1rGSoi-QlTHFVQ_58TT6sD3
+      SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_PROJECT2_SECRET_KEY }}
+      SUPABASE_STORAGE_BUCKET: evidence-vault
+      VIGIL_REQUIRE_CLOUD: "1"
+      VIGIL_SEED_CLOUD_FROM_LOCAL: "0"
+      VIGIL_ENABLE_SEPOLIA_RELAY: "0"
+      OCR_PROVIDER: tesseract
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm install --no-audit --no-fund
+      - name: Save synthetic PDF through application service and verify cloud bytes
+        run: npx tsx scripts/verify-project2-app-upload.mts

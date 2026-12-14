@@ -74,7 +74,7 @@ export function getSupabaseConfig(): SupabaseConfig | null {
 
 export function isSupabaseConfigured(): boolean {
   // Confidential registry data is accessible only through server-side secret credentials.
-  return Boolean(getSupabaseConfig()?.serviceRoleKey);
+  return process.env.NODE_ENV !== "test" && Boolean(getSupabaseConfig()?.serviceRoleKey);
 }
 
 let cachedClient: SupabaseClient | null = null;
@@ -103,6 +103,8 @@ export function getSupabaseClient(): SupabaseClient | null {
  * NEVER fall back to a public key for privileged legal operations.
  */
 export function getSupabaseAdminClient(): SupabaseClient | null {
+  // Unit tests must never mutate a real registry even if .env is present.
+  if (process.env.NODE_ENV === "test") return null;
   const config = getSupabaseConfig();
   if (!config) return null;
 

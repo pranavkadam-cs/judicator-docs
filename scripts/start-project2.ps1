@@ -34,7 +34,54 @@ if ($existing -notmatch '(?m)^SUPABASE_STORAGE_BUCKET=') {
 if ($existing -notmatch '(?m)^VIGIL_SEED_CLOUD_FROM_LOCAL=') {
   $existing += "`nVIGIL_SEED_CLOUD_FROM_LOCAL=0`n"
 }
-# Default is intentionally safe: never upload historical local files silently.
+# Project 2 must not silently select another project or fall back to local-only uploads.
+$urlMatch = [regex]::Match($existing, '(?m)^SUPABASE_URL=(.+)
+$haveSecret = [regex]::Match($existing, '(?m)^SUPABASE_SECRET_KEY=(.+)$')
+if (-not $haveSecret.Success -or
+    $haveSecret.Groups[1].Value.Trim() -eq "" -or
+    $haveSecret.Groups[1].Value.Contains("REPLACE_")) {
+  Write-Host "Obtain Project 2 SECRET key from the Supabase API Keys settings." -ForegroundColor Yellow
+  Write-Host "Do not paste your secret key into ChatGPT or GitHub." -ForegroundColor Yellow
+  $secure = Read-Host "Enter Project 2 server SECRET key (input hidden)" -AsSecureString
+  $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+  try { $secret = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr) }
+  finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
+  if ([string]::IsNullOrWhiteSpace($secret) -or -not $secret.StartsWith("sb_secret_")) {
+    throw "Expected a Supabase server secret key starting with sb_secret_."
+  }
+  if ($existing -match '(?m)^SUPABASE_SECRET_KEY=') {
+    $existing = [regex]::Replace($existing, '(?m)^SUPABASE_SECRET_KEY=.*$', {
+      param($m) "SUPABASE_SECRET_KEY=$secret"
+    })
+  } else {
+    $existing += "`nSUPABASE_SECRET_KEY=$secret`n"
+  }
+  $secret = $null
+}
+[IO.File]::WriteAllText($envFile, $existing, (New-Object System.Text.UTF8Encoding($false)))
+Write-Host "Local environment configured. Secrets were not uploaded to GitHub."
+Write-Host "Installing dependencies..."
+& npm install --no-audit --no-fund
+if ($LASTEXITCODE -ne 0) { throw "npm install failed." }
+Write-Host "Checking local environment without displaying secrets..."
+& npm run doctor:env
+if ($LASTEXITCODE -ne 0) {
+  throw "Environment check failed. Correct your private .env and rerun. Never share the values of secret variables."
+}
+Write-Host "Cloud registry verified. Unit tests are intentionally not run against this live cloud environment."
+Write-Host "Starting Vigil.OS on http://localhost:8080/login (Supabase uploads required)"
+& npm run dev
+)
+if ($urlMatch.Groups[1].Value.Trim().TrimEnd("/") -ne $expected) {
+  throw "Existing .env points to another Supabase project. Correct SUPABASE_URL and its matching credentials privately."
+}
+foreach ($setting in @("VIGIL_REQUIRE_CLOUD=1", "VIGIL_SEED_CLOUD_FROM_LOCAL=0", "SUPABASE_STORAGE_BUCKET=evidence-vault")) {
+  $key = $setting.Split("=")[0]
+  $pattern = "(?m)^" + [regex]::Escape($key) + "=.*$"
+  if ($existing -match $pattern) { $existing = [regex]::Replace($existing, $pattern, $setting) }
+  else { $existing += "`n$setting`n" }
+}
+# Never upload historical local files silently.
 $haveSecret = [regex]::Match($existing, '(?m)^SUPABASE_SECRET_KEY=(.+)$')
 if (-not $haveSecret.Success -or
     $haveSecret.Groups[1].Value.Trim() -eq "" -or
