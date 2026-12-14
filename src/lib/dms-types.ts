@@ -206,6 +206,11 @@ export type DocVersion = {
   // Blockchain ledger anchoring
   blockchain_tx_id?: string | null;
   blockchain_block?: number | null;
+  // Separate real Sepolia proof from the local simulation ledger.
+  sepolia_status?: "CONFIRMED" | "ALREADY_NOTARIZED" | "PENDING" | "FAILED" | "DISABLED";
+  sepolia_tx_hash?: string;
+  sepolia_block?: number;
+  sepolia_error?: string;
 };
 
 // ── Case document ────────────────────────────────────────────

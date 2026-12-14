@@ -49,6 +49,7 @@ import {
   isSupabaseStorageConfigured,
   uploadToSupabaseStorage,
   deleteFromSupabaseStorage,
+  downloadFromSupabaseStorage,
 } from "./supabase-storage.server";
 import {
   anchorDocumentHash,
@@ -646,6 +647,44 @@ export async function registerDocument(input: {
     console.warn(`[Vigil.OS Blockchain] Anchor error: ${err.message}`);
   });
 
+  // The one-time server authorization enables automatic notarization after cloud commit.
+  // Upload remains successful even if the independent blockchain service is unavailable.
+  if (process.env.VIGIL_ENABLE_SEPOLIA_RELAY === "1" && process.env.NODE_ENV !== "test" &&
+      activeStorage === "supabase" && (input.actor.role === "ADMIN" || input.actor.role === "INVESTIGATOR")) {
+    try { await notarizeCloudRevision({actor:input.actor,documentId:doc.id,sha256Hash:authoritativeHash}); }
+    catch { console.warn("[Vigil.OS] Cloud upload saved; automatic Sepolia notarization needs retry."); }
+  }
+  return result;
+}
+
+/** Only notarize an authorized, committed Supabase revision whose actual bytes match its digest. */
+export async function notarizeCloudRevision(input: {
+  actor: Actor; documentId: string; sha256Hash: string;
+}) {
+  const { isSepoliaRelayEnabled, notarizeDocumentOnChainServer } = await import("./ethereum/ethereum.server");
+  if (!isSepoliaRelayEnabled()) return { success: false, state: "DISABLED" as const, error: "One-time Sepolia relay setup is not enabled." };
+  const reg = await loadRegistry();
+  if (input.actor.role !== "ADMIN" && input.actor.role !== "INVESTIGATOR") throw new Error("Notarization requires an administrator or investigator.");
+  const doc = reg.documents.find(d=>d.id===input.documentId);
+  const dossier = reg.cases.find(c=>c.id===doc?.caseId);
+  if (!doc || !dossier || doc.storage !== "supabase" || storageMode() !== "supabase") throw new Error("A committed cloud document is required.");
+  assertClearance(input.actor, doc.classification);
+  assertClearance(input.actor, dossier.classification);
+  if (doc.status === "TAMPER_ALERT") throw new Error("Cannot notarize tampered evidence.");
+  const v = doc.versions.find(x=>x.version===doc.currentVersion);
+  const hash = input.sha256Hash.replace(/^0x/i,"").toLowerCase();
+  if (!v || !/^[0-9a-f]{64}$/.test(hash) || !safeCompareHashes(v.sha256_hash || v.hash, hash)) throw new Error("Stored hash mismatch.");
+  const bytes = await downloadFromSupabaseStorage(v.objectKey);
+  if (!bytes || !safeCompareHashes(bytes.sha256, hash)) throw new Error("Supabase evidence integrity check failed.");
+  const result = await notarizeDocumentOnChainServer({ sha256Hash: hash, documentId: doc.id, documentName: doc.name, ...(v.sepolia_status === "PENDING" && v.sepolia_tx_hash ? {pendingTxHash:v.sepolia_tx_hash} : {}) });
+  v.sepolia_status = result.state;
+  if (result.txHash) v.sepolia_tx_hash = result.txHash;
+  if (result.blockNumber !== undefined) v.sepolia_block = result.blockNumber;
+  if (result.error) v.sepolia_error = result.error;
+  else delete v.sepolia_error;
+  record(reg,input.actor,result.success ? "BLOCKCHAIN_ANCHORED" : "BLOCKCHAIN_FAILED",doc.name,doc.id,
+    "Sepolia relay: "+result.state+(result.txHash ? " — "+result.txHash : ""),hash);
+  await saveRegistry(reg);
   return result;
 }
 

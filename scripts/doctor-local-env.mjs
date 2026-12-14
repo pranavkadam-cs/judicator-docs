@@ -72,8 +72,11 @@ check("Effective deployed Sepolia contract address",isAddress(address)&&!/^0x0{4
 const rpc=process.env.VITE_ALCHEMY_RPC_URL?.trim()||"https://ethereum-sepolia-rpc.publicnode.com";
 check("Public RPC without embedded API key",!rpc.includes("/v2/")&&!rpc.includes("api_key="),
   "Use https://ethereum-sepolia-rpc.publicnode.com; VITE_ values are public in browser builds.");
-check("MetaMask-only signing (no server private key)", !required("SEPOLIA_PRIVATE_KEY"),
-  "Remove SEPOLIA_PRIVATE_KEY. The previously shared key must be retired; MetaMask signs locally.");
+check("Retired legacy signing key absent", !required("SEPOLIA_PRIVATE_KEY"),
+  "Remove SEPOLIA_PRIVATE_KEY. Never reuse the previously disclosed key.");
+if(process.env.VIGIL_ENABLE_SEPOLIA_RELAY==="1") {
+  check("Dedicated Sepolia relay signing key", /^(0x)?[0-9a-fA-F]{64}$/.test(process.env.VIGIL_SEPOLIA_RELAY_PRIVATE_KEY?.trim()||""), "Generate a new test-only wallet and set its key privately. Never share it.");
+} else console.log("INFO: Automatic notarization disabled; manual MetaMask available.");
 
 if (required("ETHERSCAN_API_KEY")||required("VITE_ALCHEMY_API_KEY")) {
   console.log("WARNING: Unnecessary Etherscan/Alchemy keys found. Remove exposed old keys and rotate them.");
@@ -123,5 +126,5 @@ if (failures) {
     failures++;
   }
   if(failures)process.exitCode=1;
-  else console.log("PASS: Local configuration ready for MetaMask-based Sepolia development.");
+  else console.log("PASS: Local configuration ready for Sepolia development.");
 }

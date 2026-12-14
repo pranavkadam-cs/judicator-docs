@@ -15,7 +15,7 @@ import { useNotarize } from "./useNotarize";
 import { useVerifyOnChain } from "./useVerifyOnChain";
 import { WalletButton } from "./WalletButton";
 import { etherscanTx, etherscanAddress, CONTRACT_ADDRESS, isConfigured } from "./config";
-import { verifyOnSepoliaFn } from "@/lib/dms.functions";
+import { verifyOnSepoliaFn, notarizeOnSepoliaFn, getSepoliaRelayEnabledFn } from "@/lib/dms.functions";
 
 interface NotarizeButtonProps {
   sha256Hash: string;
@@ -47,6 +47,20 @@ export function NotarizeButton({
   const [serverVerified, setServerVerified] = useState<any | null>(null);
 
   const serverVerify = useServerFn(verifyOnSepoliaFn);
+  const relay = useServerFn(notarizeOnSepoliaFn);
+  const relayEnabledFn = useServerFn(getSepoliaRelayEnabledFn);
+  const [relayEnabled,setRelayEnabled] = useState(false);
+  const [relaying,setRelaying] = useState(false);
+  useEffect(()=>{ let active=true; relayEnabledFn().then(r=>{if(active)setRelayEnabled(r.enabled);}).catch(()=>{}); return ()=>{active=false;}; },[relayEnabledFn]);
+  async function retryRelay(){
+    setRelaying(true);
+    try {
+      const r=await relay({data:{sha256Hash,documentId,documentName}});
+      if(r.success){toast.success("Sepolia digest verified."); await refetch(); onNotarized?.();}
+      else toast.info("Notarization: "+r.state,{description:r.error});
+    }catch{toast.error("Notarization unavailable; check authorization and cloud integrity.");}
+    finally{setRelaying(false);}
+  }
 
   const lastCompletedHash = useRef<string | null>(null);
   // Only report notarization as completed after the wallet transaction receipt
@@ -233,7 +247,8 @@ export function NotarizeButton({
       </div>
 
       <div className="space-y-2">
-        {/* Explicit wallet consent is required for every Sepolia write. */}
+        {relayEnabled && <button type="button" disabled={relaying} onClick={()=>void retryRelay()} className="rounded-sm border border-primary/40 px-3 py-2 text-xs font-bold text-primary disabled:opacity-50">{relaying ? "Checking Sepolia…" : "Retry authorized automatic notarization"}</button>}
+        {/* Manual wallet signing remains optional. */}
         <button
           id={`notarize-btn-${documentId}`}
           onClick={() => void handleMetaMaskNotarize()}
@@ -265,8 +280,7 @@ export function NotarizeButton({
           <p className="text-[11px] text-muted-foreground">
             You can upload and review documents, check SHA-256 integrity, and use
             &quot;Check On-Chain&quot; above without MetaMask. To record a new
-            permanent Sepolia transaction, install and connect a wallet with
-            Sepolia test ETH, then approve that transaction in your wallet.
+            permanent Sepolia transaction, use the administrator-authorized relay if configured, or connect a wallet with Sepolia test ETH for manual signing.
           </p>
           <WalletButton />
         </div>

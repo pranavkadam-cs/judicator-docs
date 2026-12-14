@@ -29,13 +29,13 @@ function getContractAddress(): string {
 }
 
 function getPrivateKey(): string | undefined {
-  const pk = process.env["SEPOLIA_PRIVATE_KEY"]?.trim();
-  if (!pk || pk.length < 64) return undefined;
+  const pk = process.env["VIGIL_SEPOLIA_RELAY_PRIVATE_KEY"]?.trim();
+  if (!pk || !/^(0x)?[0-9a-fA-F]{64}$/.test(pk)) return undefined;
   return pk.startsWith("0x") ? pk : `0x${pk}`;
 }
 
 function createProvider(): ethers.JsonRpcProvider {
-  return new ethers.JsonRpcProvider(getRpcUrl(), 11155111, { staticNetwork: true });
+  return new ethers.JsonRpcProvider(getRpcUrl());
 }
 
 export interface SepoliaVerifyResult {
@@ -115,76 +115,91 @@ export async function verifyDocumentOnChainServer(
   }
 }
 
-export async function notarizeDocumentOnChainServer(params: {
-  sha256Hash: string;
-  documentId: string;
-  documentName: string;
-}): Promise<{
+export function isSepoliaRelayEnabled(): boolean {
+  return process.env.NODE_ENV !== "test" &&
+    process.env.VIGIL_ENABLE_SEPOLIA_RELAY === "1" && Boolean(getPrivateKey()) &&
+    Boolean(getContractAddress());
+}
+
+export type RelayResult = {
   success: boolean;
+  state: "CONFIRMED" | "ALREADY_NOTARIZED" | "PENDING" | "FAILED" | "DISABLED";
   txHash?: string;
   blockNumber?: number;
   etherscanTxUrl?: string;
   error?: string;
-}> {
+};
+
+// Serialize signing within the single-instance academic deployment.
+let relayTail: Promise<unknown> = Promise.resolve();
+export function notarizeDocumentOnChainServer(params: {
+  sha256Hash: string;
+  documentId: string;
+  documentName: string;
+  pendingTxHash?: string;
+}): Promise<RelayResult> {
+  const job = relayTail.then(() => performRelay(params));
+  relayTail = job.catch(() => undefined);
+  return job;
+}
+
+async function performRelay(params: {
+  sha256Hash: string;
+  documentId: string;
+  documentName: string;
+  pendingTxHash?: string;
+}): Promise<RelayResult> {
+  if (!isSepoliaRelayEnabled()) return { success: false, state: "DISABLED", error: "One-time dedicated Sepolia relay setup is not enabled." };
   const privateKey = getPrivateKey();
-  if (!getContractAddress()) return { success: false, error: "Verified Sepolia contract address must be configured before notarization." };
-  if (!privateKey) {
-    return {
-      success: false,
-      error: "SEPOLIA_PRIVATE_KEY is not configured in .env for server-side notarization.",
-    };
-  }
-
   const contractAddress = getContractAddress();
-
+  if (!privateKey || !contractAddress) return { success: false, state: "DISABLED" };
+  const provider = createProvider();
+  let txHash: string | undefined;
   try {
-    const provider = createProvider();
+    const network = await provider.getNetwork();
+    if (network.chainId !== 11155111n) throw new Error("Wrong network");
+    if (await provider.getCode(contractAddress) === "0x") throw new Error("No contract");
     const wallet = new ethers.Wallet(privateKey, provider);
-    const contract = new ethers.Contract(
-      contractAddress,
-      DOCUMENT_NOTARY_ABI,
-      wallet
-    );
-
-    const bytes32Hash = hexHashToBytes32(params.sha256Hash);
-
-    // First check if already notarized
-    const [exists] = await contract.verify(bytes32Hash);
-    if (exists) {
-      return {
-        success: false,
-        error: "This document hash is already permanently notarized on Sepolia.",
-      };
+    const contract = new ethers.Contract(contractAddress, DOCUMENT_NOTARY_ABI, wallet);
+    const digest = hexHashToBytes32(params.sha256Hash);
+    const existing = await contract.verify(digest);
+    if (existing[0]) {
+      return { success: true, state: "ALREADY_NOTARIZED", ...(params.pendingTxHash ? {txHash: params.pendingTxHash, etherscanTxUrl: "https://sepolia.etherscan.io/tx/"+params.pendingTxHash} : {}) };
     }
-
-    const publicMetadata = privacySafeNotaryMetadata(params.sha256Hash);
-    const tx = await contract.notarize(
-      bytes32Hash,
-      publicMetadata.documentId,
-      publicMetadata.documentName
-    );
-
-    const receipt = await tx.wait(1); // wait for 1 confirmation
-
-    return {
-      success: true,
-      txHash: receipt.hash,
-      blockNumber: receipt.blockNumber,
-      etherscanTxUrl: `https://sepolia.etherscan.io/tx/${receipt.hash}`,
-    };
-  } catch (err: any) {
-    const msg = err?.message || String(err);
-    if (msg.includes("AlreadyNotarized")) {
-      return {
-        success: false,
-        error: "This document hash is already notarized on Sepolia.",
-      };
+    if (params.pendingTxHash) {
+      const receipt = await provider.getTransactionReceipt(params.pendingTxHash);
+      if (!receipt || receipt.status === 1) return { success: false, state: "PENDING", txHash: params.pendingTxHash, error: "Previous transaction is still awaiting on-chain verification. No duplicate sent." };
+      // A mined revert can be retried explicitly.
     }
-    return {
-      success: false,
-      error: msg,
-    };
-  }
+    const metadata = privacySafeNotaryMetadata(params.sha256Hash);
+    const estimated = await contract.notarize.estimateGas(digest, metadata.documentId, metadata.documentName);
+    const gasLimit = estimated * 120n / 100n;
+    const fees = await provider.getFeeData();
+    const maxFeePerGas = fees.maxFeePerGas;
+    const maxPriorityFeePerGas = fees.maxPriorityFeePerGas;
+    if (maxFeePerGas == null || maxPriorityFeePerGas == null ||
+        gasLimit * maxFeePerGas > ethers.parseEther("0.003")) {
+      return { success: false, state: "FAILED", error: "Sepolia fee quote exceeds safety limit or is unavailable." };
+    }
+    if (await provider.getBalance(wallet.address) < gasLimit * maxFeePerGas) {
+      return { success: false, state: "FAILED", error: "Dedicated wallet needs Sepolia test ETH." };
+    }
+    const tx = await contract.notarize(digest, metadata.documentId, metadata.documentName, {
+      gasLimit, maxFeePerGas, maxPriorityFeePerGas, chainId: 11155111,
+    });
+    txHash = tx.hash;
+    const receipt = await tx.wait(1, 60000);
+    if (!receipt) return { success: false, state: "PENDING", txHash };
+    if (receipt.status !== 1) return { success: false, state: "FAILED", txHash, error: "Sepolia transaction reverted." };
+    const proof = await contract.verify(digest);
+    if (!proof[0] || String(proof[3]).toLowerCase() !== wallet.address.toLowerCase()) {
+      return { success: false, state: "PENDING", txHash, error: "Receipt mined, but digest proof needs re-verification." };
+    }
+    return { success: true, state: "CONFIRMED", txHash, blockNumber: receipt.blockNumber, etherscanTxUrl: "https://sepolia.etherscan.io/tx/"+txHash };
+  } catch {
+    // RPC exceptions may contain request internals; never return raw details.
+    return { success: false, state: txHash ? "PENDING" : "FAILED", ...(txHash ? {txHash} : {}), error: "Sepolia relay could not confirm the transaction; check network, contract and test-wallet funding." };
+  } finally { provider.destroy(); }
 }
 
 export async function getSepoliaChainStatusServer(): Promise<{

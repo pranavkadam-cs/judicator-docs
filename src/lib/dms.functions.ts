@@ -744,33 +744,15 @@ export const notarizeOnSepoliaFn = createServerFn({ method: "POST" })
       if (claimed.id !== authenticated.id) throw new Error("Actor identity mismatch.");
       Object.assign(claimed, authenticated);
     }
-    if (process.env["VIGIL_ENABLE_SEPOLIA_RELAY"] !== "1") {
-      throw new Error("Server-relayed notarization is disabled for development. Connect MetaMask and approve transactions in your wallet.");
-    }
-    const { notarizeDocumentOnChainServer } = await import("./ethereum/ethereum.server");
-    if (authenticated.role !== "ADMIN" && authenticated.role !== "INVESTIGATOR") {
-      throw new Error("Notarization requires authorized investigator or administrator.");
-    }
-    const { loadRegistry } = await import("./registry.server");
-    const { canRead } = await import("./dms-types");
-    const registry = await loadRegistry();
-    const doc = registry.documents.find(d => d.id === data.documentId);
-    const dossier = registry.cases.find(c => c.id === doc?.caseId);
-    if (!doc || !dossier ||
-        !canRead(authenticated.role, doc.classification) ||
-        !canRead(authenticated.role, dossier.classification)) throw new Error("Document not available.");
-    if (doc.status === "TAMPER_ALERT") throw new Error("Cannot notarize tampered evidence.");
-    const currentVersion = doc.versions.find(v => v.version === doc.currentVersion);
-    const expectedHash = currentVersion?.hash;
-    const claimedHash = data.sha256Hash.replace(/^0x/, "");
-    if (!expectedHash || expectedHash.toLowerCase() !== claimedHash.toLowerCase()) {
-      throw new Error("Document SHA-256 does not match the verified stored record.");
-    }
-    return notarizeDocumentOnChainServer({
-      sha256Hash: claimedHash,
-      documentId: doc.id,
-      documentName: doc.name,
-    });
+    const { notarizeCloudRevision } = await import("./dms.server");
+    return notarizeCloudRevision({actor: authenticated, documentId:data.documentId, sha256Hash:data.sha256Hash});
+  });
+
+export const getSepoliaRelayEnabledFn = createServerFn({ method: "GET" })
+  .handler(async () => {
+    const actor = await requireServerActor();
+    const { isSepoliaRelayEnabled } = await import("./ethereum/ethereum.server");
+    return { enabled: (actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && isSepoliaRelayEnabled() };
   });
 
 export const getSepoliaStatusFn = createServerFn({ method: "GET" })
