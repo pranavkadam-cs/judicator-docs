@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - "scripts/verify-project2-app-upload.mts"
+      - "scripts/verify-project2-dossier-flow.mts"
       - ".github/workflows/verify-project2-app-upload.yml"
   workflow_dispatch:
 permissions:
@@ -33,3 +34,5 @@ jobs:
       - run: npm install --no-audit --no-fund
       - name: Save synthetic PDF through application service and verify cloud bytes
         run: npx tsx scripts/verify-project2-app-upload.mts
+      - name: Create two synthetic dossiers and test cloud workflow
+        run: npx tsx scripts/verify-project2-dossier-flow.mts
