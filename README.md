@@ -12,6 +12,35 @@ Vigil.OS is an academic document management system for legal and investigative t
 - Sign supported documents with RSA-SHA256, verify signatures and inspect the local hash-chained audit ledger.
 - Optionally anchor document hashes on Ethereum Sepolia and verify them against the deployed contract.
 
+## System architecture
+
+```mermaid
+flowchart TD
+    UI["React browser UI"] --> API["TanStack Start server functions"]
+    API --> AUTH["Session, role and clearance checks"]
+    AUTH --> DMS["Case and document services"]
+    DMS --> REG["Registry persistence"]
+    DMS --> FILES["Document byte storage"]
+    DMS --> OCR["PDF text extraction and OCR"]
+    DMS --> AUDIT["Integrity checks, signatures and local audit ledger"]
+    REG --> DB["Supabase PostgreSQL or local JSON"]
+    FILES --> BUCKET["Private Supabase bucket or local filesystem"]
+    DMS --> RELAY["Optional server relay"]
+    RELAY --> SEP["Ethereum Sepolia"]
+    UI --> WALLET["Optional MetaMask signing"]
+    WALLET --> SEP
+```
+
+The browser calls TanStack Start server functions for case and document operations. The server checks the session and clearance before granting access. In Project 2, PostgreSQL stores the case registry and metadata, while the private `evidence-vault` bucket stores the uploaded bytes. The diagram shows the local demo and Project 2 storage paths.
+
+### Document upload and verification
+
+1. A user opens a dossier and submits a document. The server checks access and computes a SHA-256 digest for the new version.
+2. The selected storage backend saves the original bytes. The registry records the file's storage location, version and digest. In cloud-required mode, an unavailable Supabase backend causes the operation to report an error.
+3. The OCR pipeline extracts a digital PDF's text or sends supported scans to the configured OCR provider. Authorized users can inspect the extracted text and the document intelligence results.
+4. On download, the server checks access and recalculates SHA-256 from the stored bytes. A mismatch blocks delivery and records a tamper alert.
+5. Where enabled, the server relay can notarize the hash of a verified cloud upload. Users can also initiate manual notarization with MetaMask. Sepolia records the digest and privacy-safe metadata while the document bytes stay in storage.
+
 ## Run the local demo
 
 Install **Node.js 22 LTS or newer** with npm, then run:
@@ -63,15 +92,19 @@ For the synthetic cloud demo, an optional server relay can notarize verified Sup
 
 The updated application passed **44 automated tests** and the production build. Use the Project 2 upload check above and the Sepolia validation guide to verify live services in your environment.
 
-## Project layout
+## Source file map
 
-| Location | Contents |
-| --- | --- |
-| [`src/routes/`](src/routes/) | Login, case, document, asset and audit screens |
-| [`src/lib/`](src/lib/) | Authentication, document workflows, OCR, persistence and Ethereum integration |
-| [`supabase/`](supabase/) | Database schema |
-| [`contracts/`](contracts/) | Solidity contracts |
-| [`tests/`](tests/) and [`e2e/`](e2e/) | Automated and browser test suites |
-| [`docs/`](docs/) | Setup and validation guides |
+| Area | Files to open | What to look for |
+| --- | --- | --- |
+| Browser entry and routing | [`src/router.tsx`](src/router.tsx), [`src/routes/__root.tsx`](src/routes/__root.tsx) | Root layout and application routing |
+| Screens | [`login.tsx`](src/routes/login.tsx), [`cases.$caseId.tsx`](src/routes/cases.$caseId.tsx), [`documents.$docId.tsx`](src/routes/documents.$docId.tsx), [`assets.tsx`](src/routes/assets.tsx) | Sign-in, dossier details, document details and asset management |
+| Authentication | [`auth.functions.ts`](src/lib/auth.functions.ts), [`auth.server.ts`](src/lib/auth.server.ts) | Server function entry points, session persistence and access checks |
+| Case and document workflows | [`dms.functions.ts`](src/lib/dms.functions.ts), [`dms.server.ts`](src/lib/dms.server.ts), [`dms-types.ts`](src/lib/dms-types.ts) | Case transfers, asset custody, uploads, versions, verified downloads and data types |
+| Registry and metadata | [`registry.server.ts`](src/lib/registry.server.ts), [`supabase-db.server.ts`](src/lib/supabase-db.server.ts), [`schema.sql`](supabase/schema.sql) | Persistence rules, snapshot synchronization and database schema |
+| Document bytes | [`storage.server.ts`](src/lib/storage.server.ts), [`supabase-storage.server.ts`](src/lib/supabase-storage.server.ts) | Local file storage and private Supabase object operations |
+| OCR and document intelligence | [`pdf-extractor.ts`](src/lib/ocr/pdf-extractor.ts), [`ocr-service.ts`](src/lib/ocr/ocr-service.ts), [`document-intelligence.ts`](src/lib/document-intelligence.ts) | PDF text extraction, OCR provider selection and analysis of extracted text |
+| Integrity and signatures | [`crypto.server.ts`](src/lib/crypto.server.ts), [`digital-signature.server.ts`](src/lib/digital-signature.server.ts), [`blockchain.server.ts`](src/lib/blockchain.server.ts) | Hashing, RSA signatures and the local hash-chained ledger |
+| Sepolia integration | [`NotarizeButton.tsx`](src/lib/ethereum/NotarizeButton.tsx), [`ethereum.server.ts`](src/lib/ethereum/ethereum.server.ts), [`DocumentNotary.sol`](contracts/DocumentNotary.sol) | Manual notarization UI, server relay and on-chain contract |
+| Launch and verification | [`package.json`](package.json), [`start-project2.ps1`](scripts/start-project2.ps1), [`workflows.test.ts`](tests/workflows.test.ts), [`auth-and-document-clearance.spec.ts`](e2e/auth-and-document-clearance.spec.ts) | Commands, Windows cloud startup, workflow tests and browser checks |
 
 The app uses React, TanStack Start, TypeScript, Vite and Tailwind CSS. See [file integrity](SHA256_INTEGRITY.md), [OCR architecture](OCR_ARCHITECTURE.md) and [blockchain architecture](BLOCKCHAIN_ARCHITECTURE.md) for implementation details.
