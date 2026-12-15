@@ -16,7 +16,7 @@ import {
   useRefreshSnapshot,
   useSnapshot,
 } from "@/components/dms/primitives";
-import { updateCaseFn } from "@/lib/dms.functions";
+import { transferCaseFn, updateCaseFn } from "@/lib/dms.functions";
 import { CASE_STATUSES, CASE_PRIORITIES, canRead, type CaseStatus, type CasePriority } from "@/lib/dms-types";
 import { IntakeForm, DocumentCard } from "@/components/dms/records";
 import { Settings, FileText, UserPlus, Users, Edit3 } from "lucide-react";
@@ -31,6 +31,16 @@ function CaseDossier() {
   const { data, isPending } = useSnapshot();
   const refresh = useRefreshSnapshot();
   const updateCase = useServerFn(updateCaseFn);
+
+  const transfer = useServerFn(transferCaseFn);
+  const transferMutation = useMutation({
+    mutationFn: (fields: FormData) => transfer({ data: {
+      caseId, jurisdiction: String(fields.get("jurisdiction") ?? ""),
+      receivingOfficerId: String(fields.get("officer") ?? ""),
+    } }),
+    onSuccess: async () => { setEditOpen(false); toast.success("Case transferred."); await refresh(); },
+    onError: (error: Error) => toast.error(error.message),
+  });
 
   const [editOpen, setEditOpen] = useState(false);
   const [form, setForm] = useState({
@@ -120,6 +130,28 @@ function CaseDossier() {
             </button>
           )}
         </div>
+
+        {editOpen && actor && (actor.role === "ADMIN" || actor.id === dossier.leadId) && (
+          <Panel className="p-5">
+            <h2 className="font-semibold">Transfer case</h2>
+            <p className="mt-1 text-sm">The receiving officer becomes the case lead and replaces the current assignments.</p>
+            <form className="mt-3 grid gap-3 sm:grid-cols-3" onSubmit={event => {
+              event.preventDefault(); transferMutation.mutate(new FormData(event.currentTarget));
+            }}>
+              <label className="grid gap-1 text-sm">Receiving department
+                <input name="jurisdiction" required minLength={2} maxLength={160} className="rounded border bg-background p-2"/>
+              </label>
+              <label className="grid gap-1 text-sm">Receiving officer
+                <select name="officer" required defaultValue="" className="rounded border bg-background p-2">
+                  <option value="" disabled>Select officer</option>
+                  {allPersonnel.filter(u => u.isActive && u.role !== "VIEWER" && canRead(u.role, dossier.classification))
+                    .map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </label>
+              <button disabled={transferMutation.isPending} className="self-end rounded bg-primary p-2 text-primary-foreground">Transfer case</button>
+            </form>
+          </Panel>
+        )}
 
         {/* Edit Case Panel */}
         {editOpen && (

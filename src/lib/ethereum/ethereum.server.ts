@@ -81,7 +81,7 @@ export async function verifyDocumentOnChainServer(
 
     const bytes32Hash = hexHashToBytes32(sha256Hash);
     const [exists, documentId, documentName, notarizedBy, timestampBig] =
-      await contract.verify(bytes32Hash);
+      await contract.getFunction("verify")(bytes32Hash);
 
     const timestampNum = Number(timestampBig);
 
@@ -90,13 +90,8 @@ export async function verifyDocumentOnChainServer(
       contractAddress,
       sha256Hash,
       exists: Boolean(exists),
-      documentId: exists ? documentId : undefined,
-      documentName: exists ? documentName : undefined,
-      notarizedBy: exists ? notarizedBy : undefined,
-      timestamp: exists ? timestampNum : undefined,
-      timestampFormatted: exists && timestampNum > 0
-        ? new Date(timestampNum * 1000).toUTCString()
-        : undefined,
+      ...(exists ? { documentId, documentName, notarizedBy, timestamp: timestampNum } : {}),
+      ...(exists && timestampNum > 0 ? { timestampFormatted: new Date(timestampNum * 1000).toUTCString() } : {}),
       etherscanAddressUrl,
       network: "sepolia",
       chainId: 11155111,
@@ -239,7 +234,7 @@ export async function getSepoliaChainStatusServer(): Promise<{
       deployerBalanceEth = ethers.formatEther(bal);
     }
 
-    const total = await contract.totalNotarized();
+    const total = await contract.getFunction("totalNotarized")();
     totalNotarized = Number(total);
     contractVerified = true;
   } catch (err) {
@@ -249,8 +244,8 @@ export async function getSepoliaChainStatusServer(): Promise<{
   return {
     configured: contractVerified,
     contractAddress,
-    deployerAddress,
-    deployerBalanceEth,
+    ...(deployerAddress ? { deployerAddress } : {}),
+    ...(deployerBalanceEth ? { deployerBalanceEth } : {}),
     totalNotarized,
     network: "sepolia",
     chainId: 11155111,

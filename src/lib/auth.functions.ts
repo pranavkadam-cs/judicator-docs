@@ -27,7 +27,7 @@ export const loginFn = createServerFn({ method: "POST" })
     setCookie(SESSION_COOKIE, result.sessionId, {
       httpOnly: true,
       sameSite: "lax",
-      secure: process.env.NODE_ENV === "production",
+      secure: process.env["NODE_ENV"] === "production",
       path: "/",
       maxAge: 24 * 60 * 60,
     });

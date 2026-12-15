@@ -29,7 +29,10 @@ export async function extractFromPdf(pdfBuffer: Buffer): Promise<PDFExtractionRe
 
   let parser: any = null;
   try {
-    const { PDFParse } = await import("pdf-parse");
+    // Resolve the Node package from the installation so PDF.js can locate its worker.
+    const { createRequire } = await import("node:module");
+    const requirePackage = createRequire(import.meta.url);
+    const { PDFParse } = requirePackage("pdf-parse") as typeof import("pdf-parse");
     parser = new PDFParse({ data: pdfBuffer });
     const textResult = await parser.getText();
 

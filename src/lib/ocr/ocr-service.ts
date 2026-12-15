@@ -305,8 +305,9 @@ export async function processDocumentOCR(
 
       // Completely empty or unreadable scanned PDF
       return {
-        status: "COMPLETED",
-        text: "[Empty or Non-Extractable Scanned Document Content]",
+        status: "FAILED",
+        text: "",
+        error: "No readable text or embedded page images were found.",
         source: "OCR_SCANNED_PDF",
         language: lang,
         engine: activeProvider.name,

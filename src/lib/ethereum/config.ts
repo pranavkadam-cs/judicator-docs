@@ -35,7 +35,7 @@ export const CHAIN_ID: number =
 // Use that known contract as the testnet default; never fall back on mainnet.
 export const CONTRACT_ADDRESS: `0x${string}` =
   ETH_NETWORK === "sepolia" && CHAIN_ID === sepolia.id
-    ? resolveSepoliaNotaryAddress(import.meta.env.VITE_CONTRACT_ADDRESS as string | undefined)
+    ? resolveSepoliaNotaryAddress(import.meta.env["VITE_CONTRACT_ADDRESS"] as string | undefined)
     : ZERO_CONTRACT_ADDRESS;
 
 export const isConfigured: boolean =

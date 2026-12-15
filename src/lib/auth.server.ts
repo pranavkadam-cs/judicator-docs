@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { resolve, join } from "node:path";
 /* ─────────────────────────────────────────────────────────────
  *  Vigil.OS — Authentication & session management (server-only)
  *  Uses Web Crypto PBKDF2 for password hashing — no native deps.
@@ -69,16 +72,11 @@ export async function verifyPassword(
 
 // ── Session management ──────────────────────────────────────
 
-/** Session store shared across split server-function modules in one Node process.
- * This is for the single-process academic demonstration only; production needs
- * durable session storage shared between instances.
- */
 type VigilSession = { userId: string; role: Role; expiresAt: number };
-const globalSessionStore = globalThis as typeof globalThis & {
-  __vigilOsSessionMap?: Map<string, VigilSession>;
-};
-const sessions =
-  (globalSessionStore.__vigilOsSessionMap ??= new Map<string, VigilSession>());
+
+function sessionFile(token: string) {
+  return join(resolve(".data", "sessions"), createHash("sha256").update(token).digest("hex"));
+}
 
 function generateSessionId(): string {
   return buf2hex(crypto.getRandomValues(new Uint8Array(32)).buffer as ArrayBuffer);
@@ -93,22 +91,28 @@ export type SessionData = {
 export async function createSession(userId: string, role: Role): Promise<string> {
   const sessionId = generateSessionId();
   const expiresAt = Date.now() + 24 * 60 * 60 * 1000; // 24 hours
-  sessions.set(sessionId, { userId, role, expiresAt });
+  mkdirSync(resolve(".data", "sessions"), { recursive: true, mode: 0o700 });
+  writeFileSync(sessionFile(sessionId), JSON.stringify({ userId, role, expiresAt }), { flag: "wx", mode: 0o600 });
   return sessionId;
 }
 
 export function validateSession(sessionId: string): SessionData | null {
-  const session = sessions.get(sessionId);
-  if (!session) return null;
+  if (!/^[0-9a-f]{64}$/.test(sessionId)) return null;
+  let session: VigilSession;
+  try {
+    session = JSON.parse(readFileSync(sessionFile(sessionId), "utf8"));
+  } catch {
+    return null;
+  }
   if (Date.now() > session.expiresAt) {
-    sessions.delete(sessionId);
+    rmSync(sessionFile(sessionId), { force: true });
     return null;
   }
   return { sessionId, userId: session.userId, role: session.role };
 }
 
 export function destroySession(sessionId: string): void {
-  sessions.delete(sessionId);
+  rmSync(sessionFile(sessionId), { force: true });
 }
 
 // ── Login / Logout ──────────────────────────────────────────

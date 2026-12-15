@@ -9,7 +9,7 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "test": "tsx --test tests/integrity.test.ts tests/ocr.test.ts",
+    "test": "tsx --test tests/integrity.test.ts tests/ocr.test.ts tests/workflows.test.ts tests/document-intelligence.test.ts tests/ethereum-hash.test.ts tests/doctor-env.test.mjs",
     "test:integrity": "tsx --test tests/integrity.test.ts",
     "test:ocr": "tsx --test tests/ocr.test.ts",
     "contract:compile": "hardhat compile --config hardhat.config.cjs",

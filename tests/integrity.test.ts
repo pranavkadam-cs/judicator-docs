@@ -1,4 +1,4 @@
-process.env["NODE_ENV"] = "test";
+import "./isolated-workspace";
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";

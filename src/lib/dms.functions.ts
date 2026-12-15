@@ -139,6 +139,18 @@ export const openCase = createServerFn({ method: "POST" })
     return createCase(data);
   });
 
+export const transferCaseFn = createServerFn({ method: "POST" })
+  .inputValidator((input) => z.object({
+    caseId: z.string().min(1),
+    jurisdiction: z.string().trim().min(2).max(160),
+    receivingOfficerId: z.string().min(1),
+  }).parse(input))
+  .handler(async ({ data }) => {
+    const actor = await requireServerActor();
+    const { transferCase } = await import("./dms.server");
+    return transferCase({ ...data, actor });
+  });
+
 export const updateCaseFn = createServerFn({ method: "POST" })
   .inputValidator((input) =>
     z

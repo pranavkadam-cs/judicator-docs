@@ -222,6 +222,38 @@ export async function createCase(input: {
   return created;
 }
 
+export async function transferCase(input: {
+  actor: Actor;
+  caseId: string;
+  jurisdiction: string;
+  receivingOfficerId: string;
+}) {
+  const reg = await loadRegistry();
+  const dossier = reg.cases.find(c => c.id === input.caseId);
+  if (!dossier) throw new Error("Case not found.");
+  assertClearance(input.actor, dossier.classification);
+  if (input.actor.role !== "ADMIN" && (input.actor.role === "VIEWER" || input.actor.id !== dossier.leadId)) {
+    throw new Error("Only the case lead or an administrator may transfer a case.");
+  }
+  const destination = input.jurisdiction.trim();
+  if (!destination || destination.toLowerCase() === dossier.jurisdiction.trim().toLowerCase()) {
+    throw new Error("Choose a different receiving department.");
+  }
+  const officer = reg.users.find(u => u.id === input.receivingOfficerId && u.isActive && u.role !== "VIEWER");
+  if (!officer) throw new Error("Select an active receiving officer.");
+  assertClearance(officer, dossier.classification);
+  const previous = dossier.jurisdiction;
+  dossier.jurisdiction = destination;
+  dossier.lead = officer.name;
+  dossier.leadId = officer.id;
+  dossier.assignedOfficerIds = [officer.id];
+  record(reg, input.actor, "CASE_UPDATED", dossier.title, dossier.id,
+    `Transferred from ${previous} to ${destination}. Receiving lead: ${officer.name}.`);
+  notify(reg, officer.id, "CASE_ASSIGNED", "Case transferred", dossier.title, dossier.id, "case");
+  await saveRegistry(reg);
+  return dossier;
+}
+
 export async function updateCase(input: {
   actor: Actor;
   caseId: string;
@@ -234,6 +266,10 @@ export async function updateCase(input: {
   const cs = reg.cases.find((c) => c.id === input.caseId);
   if (!cs) throw new Error("Case not found.");
 
+  assertClearance(input.actor, cs.classification);
+  if (input.actor.role === "VIEWER" || (input.actor.role !== "ADMIN" && cs.leadId !== input.actor.id && !cs.assignedOfficerIds.includes(input.actor.id))) {
+    throw new Error("Only assigned personnel or administrators may edit this case.");
+  }
   const changes: string[] = [];
   if (input.status !== undefined && input.status !== cs.status) {
     changes.push(`status ${cs.status} → ${input.status}`);
@@ -1586,6 +1622,9 @@ export async function createAsset(input: {
     throw new Error(
       `${ROLE_PROFILE[input.actor.role].label} may not induct assets.`,
     );
+  }
+  if (reg.assets.some(asset => asset.tag.toLowerCase() === input.tag.trim().toLowerCase())) {
+    throw new Error("An asset with this tag is already registered.");
   }
   const now = new Date().toISOString();
   const asset: Asset = {

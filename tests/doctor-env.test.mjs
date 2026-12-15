@@ -43,11 +43,11 @@ test("stale conflicting Supabase alias is rejected", () => {
   assert.match(r.stdout, /Consistent SUPABASE_SECRET_KEY aliases/);
   assert.doesNotMatch(r.stdout + r.stderr, /sb_secret_OLD_FAKE_TOKEN|sb_secret_FAKE_TEST_ONLY/);
 });
-test("server wallet secret is not accepted for MetaMask-only development", () => {
+test("retired legacy wallet secret is rejected", () => {
   const badWallet = "f".repeat(64);
   const r = run(["SEPOLIA_PRIVATE_KEY=" + badWallet]);
   assert.equal(r.status, 1);
-  assert.match(r.stdout, /MetaMask-only signing/);
+  assert.match(r.stdout, /Retired legacy signing key absent/);
   assert.doesNotMatch(r.stdout + r.stderr, new RegExp(badWallet));
 });
 test("wrong Supabase project is identified before attempting to connect", () => {

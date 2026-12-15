@@ -145,6 +145,8 @@ export async function saveRegistry(reg: Registry): Promise<void> {
   if (isSupabaseConfigured() && remoteRegistryLoaded) {
     const ok = await saveRegistryToSupabase(reg);
     if (!ok) {
+      memory = null;
+      remoteRegistryLoaded = false;
       throw new Error("Supabase registry persistence failed; document metadata was not safely committed to the cloud.");
     }
     // Keep the cloud mirror separate from historical local demo data.

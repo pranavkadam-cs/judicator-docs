@@ -87,6 +87,8 @@ if (process.env.VIGIL_SEED_CLOUD_FROM_LOCAL==="1") {
 if (failures) {
   console.error(`RESULT: ${failures} required checks failed. No network or wallet writes were attempted.`);
   process.exitCode=1;
+} else if (process.argv.includes("--config-only")) {
+  console.log("PASS: Startup configuration valid. Live connections are checked during use.");
 } else {
   let provider;
   try {
