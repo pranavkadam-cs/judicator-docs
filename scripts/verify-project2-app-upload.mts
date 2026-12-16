@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { getSupabaseConfig, getSupabaseAdminClient } from "../src/lib/supabase";
 import { loadRegistry, storageMode } from "../src/lib/registry.server";
-import { registerDocument } from "../src/lib/dms.server";
+import { registerDocument, downloadDocumentWithIntegrity } from "../src/lib/dms.server";
+import { createSyntheticPdf } from "../src/lib/synthetic-pdf.server";
+import { deleteLocalFile } from "../src/lib/storage.server";
 import { downloadFromSupabaseStorage } from "../src/lib/supabase-storage.server";
 import { loadRegistryFromSupabase } from "../src/lib/supabase-db.server";
 
@@ -23,26 +25,11 @@ const admin = registry.users.find(u => u.id === "usr-admin-001" && u.role === "A
 assert(admin, "Expected synthetic demonstration admin");
 const caseId = "case-8891";
 assert(registry.cases.some(c => c.id === caseId), "Expected synthetic demonstration case");
-const title = "SYNTHETIC DEMO — Supabase cloud upload verification";
-const stream = "BT /F1 18 Tf 50 720 Td (Vigil.OS synthetic cloud storage verification) Tj ET\n";
-const objects = [
-  "<< /Type /Catalog /Pages 2 0 R >>",
-  "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-  "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
-  "<< /Length " + Buffer.byteLength(stream) + " >>\nstream\n" + stream + "endstream",
-  "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-];
-let pdf = "%PDF-1.4\n";
-const offsets = [0];
-for (let i=0; i<objects.length; i++) {
-  offsets.push(Buffer.byteLength(pdf));
-  pdf += (i+1) + " 0 obj\n" + objects[i] + "\nendobj\n";
-}
-const xref = Buffer.byteLength(pdf);
-pdf += "xref\n0 " + offsets.length + "\n0000000000 65535 f \n" +
-  offsets.slice(1).map(o=>String(o).padStart(10,"0")+" 00000 n \n").join("") +
-  "trailer\n<< /Size " + offsets.length + " /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
-const bytes = Buffer.from(pdf);
+const title = "SYNTHETIC DEMO — Valid PDF original-byte verification v2";
+const bytes = createSyntheticPdf([
+  "Vigil.OS SYNTHETIC DEMO - Cloud PDF round trip",
+  "Original bytes, private storage, and digest verification",
+]);
 const digest = createHash("sha256").update(bytes).digest("hex");
 let doc = registry.documents.find(d => d.name === title && d.caseId === caseId);
 if (!doc) {
@@ -65,6 +52,17 @@ assert(downloaded, "Private cloud file could not be downloaded");
 assert.equal(downloaded.sha256, v.hash);
 assert.equal(downloaded.sha256,digest);
 assert.deepEqual(downloaded.buffer,bytes);
+// No local mirror or higher-level fallback may satisfy this cloud download.
+await deleteLocalFile(v.objectKey);
+const actor = { id: admin.id, name: admin.name, badge: admin.badge, role: admin.role };
+const delivery = await downloadDocumentWithIntegrity({ actor, documentId: doc.id });
+assert.equal(delivery.filename, "synthetic-cloud-verification.pdf");
+assert.equal(delivery.sha256, digest);
+assert.deepEqual(Buffer.from(delivery.base64Content, "base64"), bytes);
+const viewer = registry.users.find(u => u.role === "VIEWER" && u.isActive);
+assert(viewer);
+await assert.rejects(downloadDocumentWithIntegrity({ actor: { id: viewer.id, name: viewer.name, badge: viewer.badge, role: viewer.role }, documentId: doc.id }), /Access denied/);
+console.log("PASS: Real cloud PDF downloaded with original filename and exact bytes; viewer denied by confidential parent dossier.");
 const remote = await loadRegistryFromSupabase();
 assert(remote?.documents.some(d=>d.id===doc!.id && d.storage==="supabase"));
 const row = await client.from("vigil_documents").select("id,storage").eq("id",doc.id).single();
