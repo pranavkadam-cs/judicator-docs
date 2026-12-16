@@ -32,8 +32,12 @@ const bytes = createSyntheticPdf([
 ]);
 const digest = createHash("sha256").update(bytes).digest("hex");
 let doc = registry.documents.find(d => d.name === title && d.caseId === caseId);
-if (!doc) {
+// Extend only the existing synthetic fixture if it predates extension-bearing object keys.
+// This leaves all actual case files and earlier sealed versions untouched.
+const existingVersion = doc?.versions.find(v => v.version === doc?.currentVersion);
+if (!doc || !existingVersion?.objectKey.endsWith(".pdf")) {
   const result = await registerDocument({
+    ...(doc ? { documentId: doc.id } : {}),
     actor: {id:admin.id,name:admin.name,badge:admin.badge,role:admin.role},
     caseId, name:title, category:"Evidence Record", classification:"PUBLIC",
     hash:digest, size:bytes.length, note:"Synthetic demo file; no real evidence.",
@@ -42,12 +46,14 @@ if (!doc) {
   });
   assert.equal(result.storage,"supabase");
   assert.equal(result.sha256,digest);
+  assert.match(result.objectKey, /\.pdf$/);
   assert.equal(await readLocalFile(result.objectKey), null, "Cloud uploads must not create a local evidence copy");
   doc = result.document;
 }
 assert.equal(doc.storage,"supabase");
 const v = doc.versions.find(v=>v.version === doc!.currentVersion);
 assert(v);
+assert.match(v.objectKey, /\.pdf$/);
 const downloaded = await downloadFromSupabaseStorage(v.objectKey);
 assert(downloaded, "Private cloud file could not be downloaded");
 assert.equal(downloaded.sha256, v.hash);

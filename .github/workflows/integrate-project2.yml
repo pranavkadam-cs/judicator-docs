@@ -28,6 +28,8 @@ jobs:
     env:
       OCR_PROVIDER: tesseract
       VIGIL_DEBUG_AUTH: "1"
+      # Isolated browser tests explicitly use a local demo, never real evidence.
+      VIGIL_DEMO_MODE: "1"
       SUPABASE_URL: ""
       SUPABASE_SECRET_KEY: ""
       VITE_CONTRACT_ADDRESS: ""

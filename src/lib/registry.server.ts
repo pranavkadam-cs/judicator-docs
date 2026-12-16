@@ -20,11 +20,12 @@ let memory: Registry | null = null;
 /** Guard against accidentally replicating legacy local evidence into a new cloud project. */
 let remoteRegistryLoaded = false;
 
-/** Project 2 is cloud-required, including when an older .env omits the flag. */
-export function requiresCloudRegistry(): boolean {
-  if (process.env.NODE_ENV === "test" || process.env.VIGIL_DEMO_MODE === "1") return false;
-  return process.env.VIGIL_REQUIRE_CLOUD === "1" ||
-    /^https:\/\/ilkmkypizmvuxsivzada\.supabase\.co\/?$/i.test((process.env.SUPABASE_URL || "").trim());
+/** Every normal server launch requires Supabase, even when Vite or the
+ * production server is started directly instead of using our launcher.
+ * Only an explicitly selected offline demo or an isolated test may use disk.
+ */
+export function requiresCloudRegistry(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env.NODE_ENV !== "test" && env.VIGIL_DEMO_MODE !== "1";
 }
 
 /** Attempt to load from the local file system (Node.js environments). */
@@ -62,7 +63,10 @@ async function saveToFile(reg: Registry, cloudMirror = false): Promise<boolean> 
 export async function loadRegistry(): Promise<Registry> {
   const required = requiresCloudRegistry();
   if (required && !isSupabaseConfigured()) {
-    throw new Error("Cloud storage is required, but private Supabase server credentials are not configured.");
+    throw new Error("Supabase Storage is required. Configure the Project 2 server key in your private .env and run START-VIGIL.cmd or npm run dev. No local uploads are accepted.");
+  }
+  if (required && getSupabaseConfig()?.url.trim().replace(/\/$/, "") !== "https://ilkmkypizmvuxsivzada.supabase.co") {
+    throw new Error("Cloud storage must use the configured Project 2 Supabase URL. Check your .env.");
   }
   if (required && getSupabaseConfig()?.bucket !== "evidence-vault") {
     throw new Error("Cloud-required mode must use the private evidence-vault bucket.");

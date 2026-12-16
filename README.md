@@ -108,3 +108,7 @@ The updated application passed **44 automated tests** and the production build. 
 | Launch and verification | [`package.json`](package.json), [`start-project2.ps1`](scripts/start-project2.ps1), [`workflows.test.ts`](tests/workflows.test.ts), [`auth-and-document-clearance.spec.ts`](e2e/auth-and-document-clearance.spec.ts) | Commands, Windows cloud startup, workflow tests and browser checks |
 
 The app uses React, TanStack Start, TypeScript, Vite and Tailwind CSS. See [file integrity](SHA256_INTEGRITY.md), [OCR architecture](OCR_ARCHITECTURE.md) and [blockchain architecture](BLOCKCHAIN_ARCHITECTURE.md) for implementation details.
+
+### Finding original files in Supabase Storage
+
+The actual uploaded bytes live in the private `evidence-vault` bucket, under `vigil/cases/<case-id>/`. New objects retain their original file extension (for example `.pdf`), with a unique identifier to prevent collisions. The document detail page and successful upload receipt display the exact object key and SHA-256. Existing objects keep their previous keys and remain accessible. All ordinary server launches require cloud storage; only the explicit `npm run dev:demo` and isolated tests operate locally.

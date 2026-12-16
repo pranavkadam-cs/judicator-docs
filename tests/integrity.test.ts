@@ -12,6 +12,7 @@ import {
   createCase,
 } from "../src/lib/dms.server";
 import { saveLocalFile, readLocalFile, deleteLocalFile } from "../src/lib/storage.server";
+import { requiresCloudRegistry } from "../src/lib/registry.server";
 import type { Actor } from "../src/lib/dms-types";
 
 // Mock Actors for testing
@@ -64,6 +65,16 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
     assert.equal(uploadRes.hashAlgorithm, "SHA-256");
     assert.equal(uploadRes.sha256, expectedHash);
     assert.equal(uploadRes.document.versions[0].hash, expectedHash);
+    assert.match(uploadRes.objectKey, /\.pdf$/);
+    assert.equal(uploadRes.document.versions[0].stored_filename, uploadRes.objectKey.split("/").at(-1));
+  });
+
+  test("ordinary server launches cannot silently select local-only storage", () => {
+    assert.equal(requiresCloudRegistry({}), true);
+    assert.equal(requiresCloudRegistry({ NODE_ENV: "production", VIGIL_REQUIRE_CLOUD: "0" }), true);
+    assert.equal(requiresCloudRegistry({ NODE_ENV: "development" }), true);
+    assert.equal(requiresCloudRegistry({ VIGIL_DEMO_MODE: "1" }), false);
+    assert.equal(requiresCloudRegistry({ NODE_ENV: "test" }), false);
   });
 
   test("TEST 2: Upload same file twice → identical content produces identical SHA-256", async () => {

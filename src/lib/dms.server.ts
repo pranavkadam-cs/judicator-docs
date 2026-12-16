@@ -31,7 +31,7 @@ import {
   nextVersion,
   revisionUsesSupabase,
 } from "./dms-types";
-import { loadRegistry, saveRegistry, storageMode } from "./registry.server";
+import { loadRegistry, saveRegistry, storageMode, requiresCloudRegistry } from "./registry.server";
 import { signUpload } from "./s3.server";
 
 import { computeSha256, safeCompareHashes } from "./crypto.server";
@@ -357,7 +357,11 @@ export async function registerDocument(input: {
     `${input.category.slice(0, 3).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
   // Display references can repeat. A unique storage key prevents a new upload
   // from replacing or deleting an earlier evidence object on a collision.
-  const objectKey = `vigil/cases/${input.caseId}/${refId}-${version}-${randomUUID()}`;
+  const originalFileName = input.originalFileName || `${refId}.pdf`;
+  // Keep a safe extension so the actual stored object is recognizable in
+  // the Supabase Storage dashboard; keep sensitive original names in metadata.
+  const extension = originalFileName.trim().match(/\.[a-z0-9]{1,10}$/i)?.[0].toLowerCase() ?? "";
+  const objectKey = `vigil/cases/${input.caseId}/${refId}-${version}-${randomUUID()}${extension}`;
   const now = new Date().toISOString();
 
   // Register only actual uploaded bytes. An absent payload must never create
@@ -367,13 +371,15 @@ export async function registerDocument(input: {
   if (fileBuffer.length === 0) throw new Error("The selected file is empty.");
   if (fileBuffer.length > 50 * 1024 * 1024) throw new Error("The selected file exceeds the 50 MiB storage limit.");
   const authoritativeHash = computeSha256(fileBuffer);
-  const originalFileName = input.originalFileName || `${refId}.pdf`;
   const mimeType = input.mimeType || (originalFileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
   const finalSize = fileBuffer.length;
 
   // Supabase is the authoritative byte store in cloud mode. Do not depend
   // on a writable laptop disk or leave local-only copies of cloud evidence.
   const cloudMode = storageMode() === "supabase";
+  if (requiresCloudRegistry() && !cloudMode) {
+    throw new Error("Supabase Storage is not available. Upload rejected; no local file was saved.");
+  }
   let supabaseUpload: { fileUri?: string | undefined; name: string } | null = null;
   if (cloudMode) {
     if (!isSupabaseStorageConfigured()) throw new Error("Supabase storage is not configured; file was not registered.");
@@ -446,7 +452,7 @@ export async function registerDocument(input: {
     mimeType,
     originalName: originalFileName,
     original_filename: originalFileName,
-    stored_filename: `${refId}-${version}.pdf`,
+    stored_filename: objectKey.split("/").at(-1) ?? originalFileName,
     uploadedAt: now,
     uploadedBy: input.actor.name,
     uploadedById: input.actor.id,
