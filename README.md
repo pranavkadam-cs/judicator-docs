@@ -52,7 +52,7 @@ npm ci
 npm run dev
 ```
 
-For the cloud-connected project, launch `START-VIGIL.cmd` on Windows (or run `npm run dev` after configuring your private `.env`). Startup checks the private bucket and active registry before accepting any uploads. Open [http://localhost:8080/login](http://localhost:8080/login). An explicit offline demo is available using `npm run dev:demo`; its files remain in `.data/storage` and are **not** uploaded to Supabase.
+For the cloud-connected project, launch `START-VIGIL.cmd` on Windows (or run `npm run dev` after configuring your private `.env`). Startup checks the private bucket and active registry before accepting any uploads. Open [http://localhost:8080/login](http://localhost:8080/login). For a one-click offline UI preview on Windows, double-click `PREVIEW-VIGIL.cmd`. It checks Node.js, installs missing dependencies, finds an available local port, and opens the browser when the login page responds. Keep the terminal open. On other platforms, use `npm run dev:demo`. Preview files remain in `.data/storage` and are **not** uploaded to Supabase; use synthetic data only.
 
 | Local demo role | Email | Password |
 | --- | --- | --- |
