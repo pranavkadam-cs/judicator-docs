@@ -1,4 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
 
 async function login(page: Page, email: string, password: string) {
   await page.addInitScript(() => {
@@ -66,4 +68,25 @@ test("viewer is denied confidential dossier metadata", async ({ page }) => {
     const body = await page.locator("body").innerText();
     throw new Error("Viewer registry not displayed. URL: " + page.url() + " Body: " + body.slice(0, 2000) + " Cause: " + String(error));
   }
+});
+
+
+test("verified document downloads the original bytes to the browser", async ({ page }) => {
+  await login(page, "admin@vigil.os", "admin123");
+  await page.goto("/documents");
+  await expect(page.getByRole("heading", { name: "Sealed Document Registry" })).toBeVisible();
+  await page.getByRole("link", { name: "Detail", exact: true }).first().click();
+  const digestElement = page.getByText(/^[a-f0-9]{64}$/i).first();
+  await expect(digestElement).toBeVisible();
+  const expectedHash = (await digestElement.innerText()).trim().toLowerCase();
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download & Verify File", exact: true }).click();
+  const download = await downloadPromise;
+  expect(await download.failure()).toBeNull();
+  const filePath = await download.path();
+  expect(filePath).toBeTruthy();
+  const bytes = await readFile(filePath!);
+  expect(bytes.length).toBeGreaterThan(0);
+  expect(createHash("sha256").update(bytes).digest("hex")).toBe(expectedHash);
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
 });
