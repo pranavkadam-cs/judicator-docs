@@ -28,9 +28,10 @@ import {
   ROLE_PROFILE,
   canTransition,
   nextVersion,
+  revisionUsesSupabase,
 } from "./dms-types";
 import { loadRegistry, saveRegistry, storageMode } from "./registry.server";
-import { signDownload, signUpload } from "./s3.server";
+import { signUpload } from "./s3.server";
 
 import { computeSha256, safeCompareHashes } from "./crypto.server";
 import {
@@ -840,24 +841,14 @@ export async function downloadDocumentWithIntegrity(input: {
   );
   if (!v) throw new Error("Requested revision not found.");
 
-  // Retrieve stored file bytes
-  let fileBytes = await retrieveFileBytes(v.objectKey);
-
-  // If local file is missing, synthesize it and compute matching content
+  // Read the exact bytes from the authoritative storage location.
+  // Never manufacture replacement evidence when a file cannot be retrieved.
+  const cloud = revisionUsesSupabase(doc, v);
+  const fileBytes = await retrieveFileBytes(v.objectKey, cloud);
   if (!fileBytes) {
-    const placeholder =
-      `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-      `Docket Reference: ${doc.refId}\n` +
-      `Title: ${doc.name}\n` +
-      `Category: ${doc.category}\n` +
-      `Classification: ${doc.classification}\n` +
-      `Revision: ${v.version}\n` +
-      `Sealed At: ${v.uploadedAt}\n` +
-      `Uploaded By: ${v.uploadedBy}\n` +
-      `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-      `%%EOF\n`;
-    fileBytes = Buffer.from(placeholder);
-    await saveLocalFile(v.objectKey, fileBytes);
+    throw new Error(cloud
+      ? "Original file is unavailable in the private Supabase evidence vault. Check the bucket and server configuration; no replacement file was created."
+      : "Original file is missing from storage. Restore the original from a trusted backup or file it as a new revision.");
   }
 
   // 1. Calculate live SHA-256 digest of stored bytes on the server
@@ -955,8 +946,6 @@ export async function downloadDocumentWithIntegrity(input: {
   v.verification_count = (v.verification_count || 0) + 1;
   v.integrity_status = "VERIFIED";
 
-  const signed = await signDownload(v.objectKey).catch(() => null);
-
   record(
     reg,
     input.actor,
@@ -1028,8 +1017,9 @@ export async function downloadDocumentWithIntegrity(input: {
     mimeType: v.mimeType || "application/pdf",
     size: fileBytes.length,
     base64Content: fileBytes.toString("base64"),
-    url: signed?.url ?? null,
-    expiresIn: signed?.expires_in ?? 0,
+    // Only the bytes verified above are delivered; never open an unverified URL.
+    url: null,
+    expiresIn: 0,
     version: v,
   };
 }
@@ -1059,7 +1049,7 @@ export async function verifyStoredDocumentIntegrity(input: {
   );
   if (!v) throw new Error("Requested revision not found.");
 
-  const fileBytes = await retrieveFileBytes(v.objectKey);
+  const fileBytes = await retrieveFileBytes(v.objectKey, revisionUsesSupabase(doc, v));
   if (!fileBytes) {
     throw new Error("Physical file payload not found in storage.");
   }
@@ -1149,6 +1139,9 @@ export async function simulateTamperDocument(input: {
   );
   if (!v) throw new Error("Revision not found.");
 
+  if (revisionUsesSupabase(doc, v)) {
+    throw new Error("Tamper simulation is only supported on local demo records; the private vault is not modified.");
+  }
   const tamperResult = await simulateTamperFile(v.objectKey);
 
   record(
@@ -1194,6 +1187,10 @@ export async function restoreDocumentFile(input: {
     (x) => x.version === (input.version ?? doc.currentVersion),
   );
   if (!v) throw new Error("Revision not found.");
+
+  if (revisionUsesSupabase(doc, v)) {
+    throw new Error("Cloud evidence cannot be re-sealed with generated content. Restore the original from a trusted backup or upload a new revision.");
+  }
 
   // Re-create authentic clean content
   const cleanContent =
@@ -1730,7 +1727,7 @@ export async function processDocumentOCRFn(input: {
   if (!v) throw new Error("Requested document revision not found.");
 
   // Retrieve raw file bytes from secure store
-  const fileBytes = await retrieveFileBytes(v.objectKey);
+  const fileBytes = await retrieveFileBytes(v.objectKey, revisionUsesSupabase(doc, v));
   if (!fileBytes) {
     throw new Error("Physical document file could not be retrieved from secure storage.");
   }
@@ -1913,7 +1910,7 @@ export async function bulkVerifyIntegrity(input: { actor: Actor }) {
     }
 
     try {
-      const fileBytes = await retrieveFileBytes(currentVersion.objectKey);
+      const fileBytes = await retrieveFileBytes(currentVersion.objectKey, revisionUsesSupabase(doc, currentVersion));
       if (!fileBytes) {
         results.push({
           documentId: doc.id,
@@ -1921,7 +1918,7 @@ export async function bulkVerifyIntegrity(input: { actor: Actor }) {
           refId: doc.refId,
           status: "SKIPPED",
           hash: currentVersion.hash,
-          error: "File not found on disk",
+          error: "Original file unavailable in its storage backend",
         });
         skipped++;
         continue;

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { SUPPORTED_OCR_LANGUAGES } from "@/lib/ocr/ocr-types";
 import { toast } from "sonner";
+import { downloadVerifiedFile } from "@/lib/download-file";
 import {
   applySignature,
   checkIntegrity,
@@ -19,6 +20,7 @@ import {
   ROLES,
   ROLE_PROFILE,
   shortHash,
+  revisionUsesSupabase,
   type CaseDocument,
   type Classification,
   type DocCategory,
@@ -63,22 +65,6 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
-function triggerBrowserDownload(filename: string, mimeType: string, base64Data: string) {
-  const binary = atob(base64Data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blob = new Blob([bytes], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 export function IntakeForm({
   caseId,
@@ -332,14 +318,8 @@ export function DocumentCard({ document: doc }: { document: CaseDocument }) {
   async function handleDownloadAndVerify(versionStr?: string) {
     await run("download", async () => {
       const res = await download({ data: { actor, documentId: doc.id, version: versionStr } });
-      if (res.verified) {
-        toast.success(`✓ Integrity Verified — Download Safe (SHA-256: ${res.sha256.slice(0, 10)}...)`, { duration: 5000 });
-        if (res.base64Content) {
-          triggerBrowserDownload(res.filename, res.mimeType, res.base64Content);
-        } else if (res.url) {
-          window.open(res.url, "_blank", "noopener");
-        }
-      }
+      downloadVerifiedFile(res);
+      toast.success(`Verified file download started (SHA-256: ${res.sha256.slice(0, 10)}...)`, { duration: 5000 });
     });
   }
 
@@ -426,7 +406,7 @@ export function DocumentCard({ document: doc }: { document: CaseDocument }) {
         </button>
 
         {/* Demo Diagnostic Tools for SIH Judges */}
-        {(actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
+        {current && !revisionUsesSupabase(doc, current) && (actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
           <>
             {!isTampered ? (
               <button

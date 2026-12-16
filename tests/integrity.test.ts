@@ -120,6 +120,44 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
     assert.equal(decoded, content);
   });
 
+  test("missing original is not fabricated or marked as tampered", async () => {
+    const content = Buffer.from("Exact original file bytes");
+    const upload = await registerDocument({
+      actor: adminActor, caseId: testCaseId, name: "Missing original test",
+      category: "FIR", classification: "PUBLIC", hash: computeSha256(content),
+      size: content.length, note: "", tags: [],
+      fileBase64: content.toString("base64"), originalFileName: "original.pdf",
+    });
+    const version = upload.document.versions[0];
+    await deleteLocalFile(version.objectKey);
+    await assert.rejects(downloadDocumentWithIntegrity({
+      actor: adminActor, documentId: upload.document.id,
+    }), /Original file is missing/);
+    assert.equal(await readLocalFile(version.objectKey), null);
+    assert.equal(version.hash, computeSha256(content));
+    assert.equal(upload.document.status, "DRAFT");
+  });
+
+  test("Supabase revision cannot be served from a local mirror when cloud is unavailable", async () => {
+    const content = Buffer.from("Private cloud evidence");
+    const upload = await registerDocument({
+      actor: adminActor, caseId: testCaseId, name: "Cloud retrieval test",
+      category: "FIR", classification: "PUBLIC", hash: computeSha256(content),
+      size: content.length, note: "", tags: [],
+      fileBase64: content.toString("base64"), originalFileName: "cloud.pdf",
+    });
+    const version = upload.document.versions[0];
+    // Test mode has no service-role credentials; pretend this revision was
+    // uploaded to Supabase. Its local mirror must never satisfy the request.
+    upload.document.storage = "supabase";
+    version.cloud_project = "supabase-vault";
+    assert.deepEqual(await readLocalFile(version.objectKey), content);
+    await assert.rejects(downloadDocumentWithIntegrity({
+      actor: adminActor, documentId: upload.document.id,
+    }), /private Supabase evidence vault/);
+    assert.deepEqual(await readLocalFile(version.objectKey), content);
+  });
+
   test("TEST 5: Tamper with stored file → download is blocked and tamper alert raised", async () => {
     const content = "SECURE EVIDENCE RECORD: Weapon serial #W-99201 sealed in locker 4";
     const hash = computeSha256(content);

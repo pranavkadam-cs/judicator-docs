@@ -127,8 +127,19 @@ export async function simulateTamperFile(objectKey: string): Promise<{
 /**
  * Unified file retrieval: pulls file bytes from local storage, Supabase, or S3.
  */
-export async function retrieveFileBytes(objectKey: string): Promise<Buffer | null> {
-  // Check local storage first
+export async function retrieveFileBytes(
+  objectKey: string,
+  requireSupabase = false,
+): Promise<Buffer | null> {
+  // Cloud evidence must be read from the private vault, not a potentially
+  // stale local mirror. If the vault is unavailable, fail closed.
+  if (requireSupabase) {
+    const { downloadFromSupabaseStorage } = await import("./supabase-storage.server");
+    const cloud = await downloadFromSupabaseStorage(objectKey);
+    return cloud?.buffer ?? null;
+  }
+
+  // Local/legacy documents retain their original storage fallback behavior.
   const local = await readLocalFile(objectKey);
   if (local) return local;
 

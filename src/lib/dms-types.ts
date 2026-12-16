@@ -245,6 +245,12 @@ export type CaseDocument = {
   ocr_source?: import("./ocr/ocr-types").OCRSource | undefined;
 };
 
+/** Select the authoritative backend for a revision, including existing uploaded records. */
+export function revisionUsesSupabase(doc: CaseDocument, version: DocVersion): boolean {
+  return version.cloud_project === "supabase-vault" ||
+    (doc.storage === "supabase" && doc.currentVersion === version.version);
+}
+
 // ── Case management ──────────────────────────────────────────
 
 export const CASE_STATUSES = [

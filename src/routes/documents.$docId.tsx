@@ -2,6 +2,7 @@ import { useState, useMemo } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
+import { downloadVerifiedFile } from "@/lib/download-file";
 import { AppShell } from "@/components/dms/shell";
 import { useActor } from "@/components/dms/actor";
 import { DocumentIntelligence } from "@/components/dms/document-intelligence";
@@ -28,7 +29,7 @@ import {
   restoreDocumentFn,
   triggerOCR,
 } from "@/lib/dms.functions";
-import { shortHash, ROLE_PROFILE, CLASSIFICATIONS, canRead, type Classification } from "@/lib/dms-types";
+import { shortHash, ROLE_PROFILE, CLASSIFICATIONS, canRead, revisionUsesSupabase, type Classification } from "@/lib/dms-types";
 import { SUPPORTED_OCR_LANGUAGES } from "@/lib/ocr/ocr-types";
 import { WorkflowActions } from "@/components/dms/workflow-actions";
 import { SharePanel } from "@/components/dms/share-panel";
@@ -64,22 +65,6 @@ export const Route = createFileRoute("/documents/$docId")({
   component: DocumentDetailsPage,
 });
 
-function triggerBrowserDownload(filename: string, mimeType: string, base64Data: string) {
-  const binary = atob(base64Data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const blob = new Blob([bytes], { type: mimeType });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function DocumentDetailsPage() {
   const { docId } = Route.useParams();
@@ -163,14 +148,8 @@ function DocumentDetailsPage() {
         },
       });
 
-      if (res.verified) {
-        toast.success(`✓ Integrity Verified — Download Safe (SHA-256: ${res.sha256.slice(0, 10)}...)`, { duration: 5000 });
-        if (res.base64Content) {
-          triggerBrowserDownload(res.filename, res.mimeType, res.base64Content);
-        } else if (res.url) {
-          window.open(res.url, "_blank", "noopener");
-        }
-      }
+      downloadVerifiedFile(res);
+      toast.success(`Verified file download started (SHA-256: ${res.sha256.slice(0, 10)}...)`, { duration: 5000 });
       await refresh();
     } catch (e: any) {
       toast.error(e.message || "Failed to retrieve and verify document", { duration: 6000 });
@@ -642,7 +621,7 @@ function DocumentDetailsPage() {
             </button>
 
             {/* Tamper Simulation Diagnostic Button for SIH Demonstration */}
-            {(actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
+            {current && !revisionUsesSupabase(doc, current) && (actor.role === "ADMIN" || actor.role === "INVESTIGATOR") && (
               <>
                 {!isTampered ? (
                   <button

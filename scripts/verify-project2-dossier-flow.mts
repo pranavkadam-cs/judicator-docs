@@ -7,7 +7,7 @@ import { loginUser, getCurrentUserFromSession, logoutUser } from "../src/lib/aut
 import { createCase, registerDocument, advanceWorkflow, downloadDocumentWithIntegrity, verifyStoredDocumentIntegrity } from "../src/lib/dms.server";
 import { downloadFromSupabaseStorage } from "../src/lib/supabase-storage.server";
 import { loadRegistryFromSupabase } from "../src/lib/supabase-db.server";
-import { deleteLocalFile } from "../src/lib/storage.server";
+import { deleteLocalFile, saveLocalFile } from "../src/lib/storage.server";
 import type { Actor, DocCategory } from "../src/lib/dms-types";
 
 const cfg = getSupabaseConfig();
@@ -88,7 +88,11 @@ try {
     const cloud=await downloadFromSupabaseStorage(version.objectKey);
     assert(cloud);assert.equal(cloud.sha256,digest);assert.deepEqual(cloud.buffer,bytes);
     console.log("PASS: PDF upload, cloud retrieval and OCR: "+doc.id);
-    // Runner-only copy, not a user's machine. Prove the app retrieves the original from cloud.
+    // Runner-only copies, not a user's machine: prove stale and absent mirrors
+    // do not change the verified cloud bytes.
+    await saveLocalFile(version.objectKey, Buffer.from("stale local mirror"));
+    const cloudFirst = await downloadDocumentWithIntegrity({actor,documentId:doc.id});
+    assert.deepEqual(Buffer.from(cloudFirst.base64Content,"base64"),bytes);
     await deleteLocalFile(version.objectKey);
     await assert.rejects(downloadDocumentWithIntegrity({actor:viewerActor,documentId:doc.id}),/Access denied/);
     const verified=await verifyStoredDocumentIntegrity({actor,documentId:doc.id});
