@@ -1,5 +1,9 @@
 import { createFileRoute, Link, Outlet, useMatch, useLocation, useChildMatches } from "@tanstack/react-router";
 import { useState, useMemo } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { requestDownload } from "@/lib/dms.functions";
+import { downloadVerifiedFile } from "@/lib/download-file";
 import { AppShell } from "@/components/dms/shell";
 import {
   EmptyState,
@@ -11,11 +15,12 @@ import {
   Sha256Display,
   formatDate,
   useSnapshot,
+  useRefreshSnapshot,
 } from "@/components/dms/primitives";
 import { SearchFilters, type FilterState } from "@/components/dms/search-filters";
 import { useActor } from "@/components/dms/actor";
 import { canRead, shortHash } from "@/lib/dms-types";
-import { FileText, Eye } from "lucide-react";
+import { Download, Eye } from "lucide-react";
 import { WalletButton } from "@/lib/ethereum/WalletButton";
 
 export const Route = createFileRoute("/documents")({
@@ -25,6 +30,28 @@ export const Route = createFileRoute("/documents")({
 function DocumentsPage() {
   const { actor } = useActor();
   const { data, isPending } = useSnapshot();
+  const refresh = useRefreshSnapshot();
+  const request = useServerFn(requestDownload);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadError, setDownloadError] = useState("");
+
+  async function downloadDocument(documentId: string) {
+    if (!actor || downloadingId) return;
+    setDownloadingId(documentId);
+    setDownloadError("");
+    try {
+      const verified = await request({ data: { actor, documentId } });
+      downloadVerifiedFile(verified);
+      toast.success("Verified file download started.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unable to download the original file.";
+      setDownloadError(message);
+      toast.error(message);
+    } finally {
+      setDownloadingId(null);
+      void refresh().catch(() => null);
+    }
+  }
 
   const location = useLocation();
   const childMatches = useChildMatches();
@@ -126,6 +153,9 @@ function DocumentsPage() {
           placeholder="Search by ref ID, document title, category, tags..."
         />
 
+        {downloadError && (
+          <p role="alert" className="rounded border border-destructive/40 bg-destructive/5 p-3 text-sm text-destructive">{downloadError}</p>
+        )}
         {isPending ? (
           <EmptyState title="Opening secure index" body="Verifying digital digests..." />
         ) : filteredDocuments.length === 0 ? (
@@ -211,6 +241,16 @@ function DocumentsPage() {
                           )}
                         </td>
                         <td className="p-4 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => void downloadDocument(doc.id)}
+                            disabled={downloadingId !== null || !currentVersion}
+                            aria-label={`Download ${doc.name}`}
+                            className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-2.5 py-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-primary-foreground hover:opacity-90 disabled:opacity-50"
+                          >
+                            <Download className="size-3" /> {downloadingId === doc.id ? "Verifying..." : "Download"}
+                          </button>
                           <Link
                             to="/documents/$docId"
                             params={{ docId: doc.id }}
@@ -218,6 +258,7 @@ function DocumentsPage() {
                           >
                             <Eye className="size-3" /> Detail
                           </Link>
+                          </div>
                         </td>
                       </tr>
                     );

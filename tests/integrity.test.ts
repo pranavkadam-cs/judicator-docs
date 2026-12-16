@@ -214,6 +214,10 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
       documentId: docRes.document.id,
     });
     assert.equal(restoreRes.success, true);
+    assert.equal(restoreRes.newHash, hash);
+    const restored = await downloadDocumentWithIntegrity({ actor: investigatorActor, documentId: docRes.document.id });
+    assert.equal(restored.sha256, hash);
+    assert.equal(Buffer.from(restored.base64Content, "base64").toString("utf8"), content);
   });
 
   test("TEST 6: Wrong/missing stored hash → download is not silently trusted", async () => {
@@ -337,6 +341,7 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
   });
 
   test("TEST 10: Existing upload/download functionality still works seamlessly", async () => {
+    const content = Buffer.from("Final Court Decree sealed on 28 Aug 2026");
     const uploadRes = await registerDocument({
       actor: adminActor,
       caseId: testCaseId,
@@ -347,11 +352,22 @@ describe("SIH Problem Statement 26190: SHA-256 File Integrity Verification Engin
       size: 50,
       note: "Standard public filing",
       tags: ["decree"],
+      fileBase64: content.toString("base64"), originalFileName: "decree.txt", mimeType: "text/plain",
     });
 
     assert.ok(uploadRes.document.id);
     assert.equal(uploadRes.document.category, "Judgment");
     assert.equal(uploadRes.document.status, "DRAFT");
+    const downloaded = await downloadDocumentWithIntegrity({ actor: adminActor, documentId: uploadRes.document.id });
+    assert.deepEqual(Buffer.from(downloaded.base64Content, "base64"), content);
+  });
+
+  test("missing file cannot register generated substitute evidence", async () => {
+    await assert.rejects(registerDocument({
+      actor: adminActor, caseId: testCaseId, name: "Missing payload",
+      category: "FIR", classification: "PUBLIC", hash: "a".repeat(64),
+      size: 100, note: "", tags: [],
+    }), /Attach the original/);
   });
 
   test("TEST 11: Google Cloud Storage configuration and upload subsystem", async () => {

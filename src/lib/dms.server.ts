@@ -2,6 +2,7 @@
  *  Vigil.OS — Core DMS business logic (server-only)
  * ───────────────────────────────────────────────────────────── */
 
+import { randomUUID } from "node:crypto";
 import type {
   Actor,
   Asset,
@@ -343,46 +344,31 @@ export async function registerDocument(input: {
   const existing = input.documentId
     ? reg.documents.find((d) => d.id === input.documentId)
     : undefined;
+  if (input.documentId && !existing) throw new Error("The selected revision record does not exist.");
+  if (existing) {
+    if (existing.caseId !== input.caseId) throw new Error("A revision must remain in its original dossier.");
+    assertClearance(input.actor, existing.classification);
+  }
   const version = existing
     ? nextVersion(existing.currentVersion)
     : "v1.0.0";
   const refId =
     existing?.refId ??
     `${input.category.slice(0, 3).toUpperCase()}-${Math.floor(Math.random() * 900 + 100)}`;
-  const objectKey = `vigil/cases/${input.caseId}/${refId}-${version}`;
+  // Display references can repeat. A unique storage key prevents a new upload
+  // from replacing or deleting an earlier evidence object on a collision.
+  const objectKey = `vigil/cases/${input.caseId}/${refId}-${version}-${randomUUID()}`;
   const now = new Date().toISOString();
 
-  // Process file payload & calculate authoritative server-side SHA-256
-  let fileBuffer: Buffer;
-  let computedServerHash: string;
-
-  if (input.fileBase64) {
-    // Decode base64 payload
-    fileBuffer = Buffer.from(input.fileBase64, "base64");
-    computedServerHash = computeSha256(fileBuffer);
-  } else {
-    // Generate authentic digital evidence docket content if only metadata is posted
-    const placeholder =
-      `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-      `Docket Reference: ${refId}\n` +
-      `Title: ${input.name}\n` +
-      `Category: ${input.category}\n` +
-      `Classification: ${input.classification}\n` +
-      `Case ID: ${input.caseId}\n` +
-      `Revision: ${version}\n` +
-      `Sealed At: ${now}\n` +
-      `Uploaded By: ${input.actor.name} (${input.actor.id})\n` +
-      `Note: ${input.note || "Filed through intake"}\n` +
-      `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-      `%%EOF\n`;
-    fileBuffer = Buffer.from(placeholder);
-    computedServerHash = input.hash || computeSha256(fileBuffer);
-  }
-
-  // Authoritative hash is the calculated server hash
-  const authoritativeHash = computedServerHash;
+  // Register only actual uploaded bytes. An absent payload must never create
+  // a fake PDF or use the caller's unverified digest.
+  if (!input.fileBase64) throw new Error("Attach the original document file before filing.");
+  const fileBuffer = Buffer.from(input.fileBase64, "base64");
+  if (fileBuffer.length === 0) throw new Error("The selected file is empty.");
+  if (fileBuffer.length > 50 * 1024 * 1024) throw new Error("The selected file exceeds the 50 MiB storage limit.");
+  const authoritativeHash = computeSha256(fileBuffer);
   const originalFileName = input.originalFileName || `${refId}.pdf`;
-  const mimeType = input.mimeType || "application/pdf";
+  const mimeType = input.mimeType || (originalFileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
   const finalSize = fileBuffer.length;
 
   // Persist original file to local storage (before OCR, ensuring forensic custody)
@@ -437,7 +423,7 @@ export async function registerDocument(input: {
     }
   }
 
-  const signed = await signUpload(objectKey).catch(() => null);
+  const signed = supabaseUpload || cloudUpload ? null : await signUpload(objectKey).catch(() => null);
   const activeStorage = supabaseUpload
     ? "supabase"
     : cloudUpload
@@ -619,7 +605,7 @@ export async function registerDocument(input: {
     uploadUrl: signed?.url ?? null,
     uploadMethod: signed?.method ?? "PUT",
     objectKey,
-    storage: storageMode(),
+    storage: activeStorage,
     sha256: authoritativeHash,
     hashAlgorithm: "SHA-256",
     integrityStatus: "VERIFIED",
@@ -818,9 +804,11 @@ export async function downloadDocumentWithIntegrity(input: {
   const doc = reg.documents.find((d) => d.id === input.documentId);
   if (!doc) throw new Error("Record not found in the archive.");
 
-  // Check role clearance
+  // Both the record and its containing dossier must be visible to the caller.
+  const dossier = reg.cases.find(c => c.id === doc.caseId);
   if (
-    ROLE_PROFILE[input.actor.role].clearance < CLEARANCE[doc.classification]
+    ROLE_PROFILE[input.actor.role].clearance < CLEARANCE[doc.classification] ||
+    (dossier && ROLE_PROFILE[input.actor.role].clearance < CLEARANCE[dossier.classification])
   ) {
     record(
       reg,
@@ -828,11 +816,11 @@ export async function downloadDocumentWithIntegrity(input: {
       "ACCESS_DENIED",
       doc.name,
       doc.id,
-      `Blocked: ${doc.classification} exceeds clearance.`,
+      "Blocked: record or dossier exceeds clearance.",
     );
     await saveRegistry(reg);
     throw new Error(
-      `Access denied: ${doc.classification} exceeds your clearance.`,
+      "Access denied: record or dossier exceeds your clearance.",
     );
   }
 
@@ -1192,28 +1180,31 @@ export async function restoreDocumentFile(input: {
     throw new Error("Cloud evidence cannot be re-sealed with generated content. Restore the original from a trusted backup or upload a new revision.");
   }
 
-  // Re-create authentic clean content
-  const cleanContent =
-    `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-    `Docket Reference: ${doc.refId}\n` +
-    `Title: ${doc.name}\n` +
-    `Category: ${doc.category}\n` +
-    `Classification: ${doc.classification}\n` +
-    `Revision: ${v.version}\n` +
-    `Sealed At: ${v.uploadedAt}\n` +
-    `Uploaded By: ${v.uploadedBy}\n` +
-    `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-    `Status: SEALED\n` +
-    `%%EOF\n`;
-  const buf = Buffer.from(cleanContent);
-  const cleanHash = computeSha256(buf);
+  if (input.actor.role !== "ADMIN" && input.actor.role !== "INVESTIGATOR") {
+    throw new Error("Only administrators and investigators may restore local demo records.");
+  }
+  assertClearance(input.actor, doc.classification);
 
-  await saveLocalFile(v.objectKey, buf);
-
-  v.hash = cleanHash;
-  v.sha256_hash = cleanHash;
+  // Reverse the exact local demonstration operation, but only if the result
+  // matches the original sealed digest. Never invent content or change hashes.
+  const stored = await readLocalFile(v.objectKey);
+  if (!stored?.length) throw new Error("Original file is missing. Restore a trusted backup.");
+  const expectedHash = v.sha256_hash || v.hash;
+  const buf = Buffer.from(stored);
+  if (!safeCompareHashes(computeSha256(buf), expectedHash)) {
+    const index = Math.floor(buf.length / 2);
+    buf[index] = (buf[index] ?? 0) ^ 0xff;
+    if (!safeCompareHashes(computeSha256(buf), expectedHash)) {
+      throw new Error("File cannot be restored by reversing the demo operation. Restore an independently verified backup.");
+    }
+    await saveLocalFile(v.objectKey, buf);
+  }
+  const cleanHash = expectedHash;
   v.integrity_status = "VERIFIED";
-  doc.status = "SEALED";
+  v.last_verified_at = new Date().toISOString();
+  if (doc.status === "TAMPER_ALERT" && !doc.versions.some(rev => rev.integrity_status === "TAMPER_ALERT")) {
+    doc.status = "SEALED";
+  }
 
   record(
     reg,
@@ -1221,7 +1212,7 @@ export async function restoreDocumentFile(input: {
     "INTEGRITY_VERIFIED",
     doc.name,
     doc.id,
-    `Record restored and re-sealed with SHA-256 (${cleanHash.slice(0, 8)}...).`,
+    `Original bytes restored; original SHA-256 preserved (${cleanHash.slice(0, 8)}...).`,
     cleanHash,
   );
 

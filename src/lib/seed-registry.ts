@@ -15,6 +15,7 @@ import type { Registry } from "./dms-types";
 import { hashPassword } from "./auth.server";
 import { computeSha256 } from "./crypto.server";
 import { saveLocalFile } from "./storage.server";
+import { createSyntheticPdf } from "./synthetic-pdf.server";
 
 export async function buildSeedRegistry(): Promise<Registry> {
   // Pre-hash all demo passwords
@@ -85,6 +86,7 @@ export async function buildSeedRegistry(): Promise<Registry> {
     },
   ];
 
+  const seedFiles: Array<{ objectKey: string; bytes: Buffer }> = [];
   const doc = (
     id: string,
     caseId: string,
@@ -100,31 +102,25 @@ export async function buildSeedRegistry(): Promise<Registry> {
     size: number,
     tags: string[] = [],
   ): Registry["documents"][number] => {
-    const objectKey = `vigil/cases/${caseId}/${refId}-v1.0.0`;
+    const objectKey = `vigil/cases/${caseId}/${refId}-v1.0.0-synthetic-pdf`;
     const originalName = `${refId}.pdf`;
 
-    // Generate genuine PDF header and sealed dossier content
-    const sampleContent = Buffer.from(
-      `%PDF-1.4\n%Vigil.OS Cryptographic Dossier Record\n` +
-      `Docket Reference: ${refId}\n` +
-      `Title: ${name}\n` +
-      `Category: ${category}\n` +
-      `Classification: ${classification}\n` +
-      `Case ID: ${caseId}\n` +
-      `Sealed At: ${at}\n` +
-      `Uploaded By: ${uploadedBy} (${uploadedById})\n` +
-      `Security Protocol: SIH-26190 SHA-256 Cryptographic File Integrity Verification\n` +
-      `Status: ${status}\n` +
-      `%%EOF\n`
-    );
-
+    // Only fresh, explicitly synthetic records use generated PDFs. Existing
+    // sealed documents keep their original object keys and digests.
+    const sampleContent = createSyntheticPdf([
+      "Vigil.OS - SYNTHETIC DEMO DOSSIER (not real evidence)",
+      `Docket Reference: ${refId}`,
+      `Title: ${name}`,
+      `Category: ${category}`,
+      `Classification: ${classification}`,
+      `Case ID: ${caseId}`,
+      `Sealed At: ${at}`,
+      `Uploaded By: ${uploadedBy} (${uploadedById})`,
+      "Security Protocol: SHA-256 File Integrity Verification",
+      `Status: ${status}`,
+    ]);
     const computedHash = computeSha256(sampleContent);
-    // Write physical file to local storage
-    try {
-      void saveLocalFile(objectKey, sampleContent);
-    } catch {
-      // safe fallback
-    }
+    seedFiles.push({ objectKey, bytes: sampleContent });
 
     const finalHash = computedHash || fallbackHash;
 
@@ -173,7 +169,7 @@ export async function buildSeedRegistry(): Promise<Registry> {
     };
   };
 
-  return {
+  const registry: Registry = {
     version: 1,
     users,
     cases: [
@@ -830,4 +826,7 @@ export async function buildSeedRegistry(): Promise<Registry> {
       },
     ],
   };
+  // Commit the seed registry only after every original file is persisted.
+  await Promise.all(seedFiles.map(({ objectKey, bytes }) => saveLocalFile(objectKey, bytes)));
+  return registry;
 }

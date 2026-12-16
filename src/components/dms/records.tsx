@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { SUPPORTED_OCR_LANGUAGES } from "@/lib/ocr/ocr-types";
@@ -84,6 +84,8 @@ export function IntakeForm({
   const [note, setNote] = useState("");
   const [revisionOf, setRevisionOf] = useState("");
   const [payload, setPayload] = useState<File | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState("");
   const [clientHash, setClientHash] = useState<string>("");
   const [ocrLang, setOcrLang] = useState<string>("eng");
   const [busy, setBusy] = useState(false);
@@ -92,7 +94,9 @@ export function IntakeForm({
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0] ?? null;
+    setUploadError("");
     setPayload(f);
+    setClientHash("");
     if (f) {
       if (!name) setName(f.name.replace(/\.[^/.]+$/, ""));
       try {
@@ -112,11 +116,18 @@ export function IntakeForm({
       toast.error("Attach the document file and ensure active session.");
       return;
     }
+    setUploadError("");
+    if (payload.size === 0 || payload.size > 50 * 1024 * 1024) {
+      setUploadError("Choose a nonempty file no larger than 50 MiB.");
+      return;
+    }
     setBusy(true);
     setUploadStep("Storing original file & calculating SHA-256 digest...");
     try {
       // 1. Calculate client-side hash for verification preview
-      const digest = clientHash || (await hashFile(payload));
+      // Browser hashing is optional (e.g. HTTP LAN deployments do not expose
+      // Web Crypto). The server always computes SHA-256 from the actual bytes.
+      const digest = await hashFile(payload).catch(() => "");
       // 2. Read base64 payload to send directly to server
       const fileBase64 = await fileToBase64(payload);
 
@@ -180,12 +191,14 @@ export function IntakeForm({
       setName("");
       setNote("");
       setPayload(null);
+      if (fileInput.current) fileInput.current.value = "";
       setClientHash("");
       setRevisionOf("");
       setUploadStep("");
       await refresh();
       onDone?.();
     } catch (error) {
+      setUploadError(message(error));
       toast.error(message(error));
     } finally {
       setBusy(false);
@@ -216,6 +229,8 @@ export function IntakeForm({
           <span className="text-muted-foreground font-semibold">Document file (Raw byte stream will be hashed)</span>
           <input
             type="file"
+            ref={fileInput}
+            disabled={busy}
             required
             onChange={handleFileSelect}
             className={cn(inputCls, "mt-1 file:mr-3 file:border-0 file:bg-transparent file:font-mono file:text-xs file:font-bold file:text-primary")}
@@ -269,6 +284,9 @@ export function IntakeForm({
           <span className="text-muted-foreground">Custody Remark</span>
           <input className={cn(inputCls, "mt-1")} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason for filing / chain-of-custody remark" />
         </label>
+        {uploadError && (
+          <p role="alert" className="sm:col-span-2 rounded border border-destructive/40 p-3 text-sm text-destructive">{uploadError}</p>
+        )}
         {uploadStep && (
           <div className="sm:col-span-2 flex items-center gap-2 rounded-xs border border-primary/40 bg-primary/10 px-2.5 py-1.5 font-mono text-[11px] text-primary">
             <span className="size-2 rounded-full bg-primary animate-pulse" />

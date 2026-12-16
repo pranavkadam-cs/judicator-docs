@@ -189,7 +189,7 @@ export const fileDocument = createServerFn({ method: "POST" })
         note: z.string().default(""),
         tags: z.array(z.string()).default([]),
         documentId: z.string().optional(),
-        fileBase64: z.string().optional(),
+        fileBase64: z.string().min(1, "Attach the original document file."),
         mimeType: z.string().optional(),
         originalFileName: z.string().optional(),
         ocrLanguage: z.string().optional(),
@@ -202,6 +202,14 @@ export const fileDocument = createServerFn({ method: "POST" })
     if (claimed) {
       if (claimed.id !== authenticated.id) throw new Error("Actor identity mismatch.");
       Object.assign(claimed, authenticated);
+    }
+    const { loadRegistry } = await import("./registry.server");
+    const { canRead } = await import("./dms-types");
+    const registry = await loadRegistry();
+    const dossier = registry.cases.find(c => c.id === data.caseId);
+    if (!dossier || !canRead(authenticated.role, dossier.classification) ||
+        (authenticated.role !== "ADMIN" && dossier.leadId !== authenticated.id && !dossier.assignedOfficerIds?.includes(authenticated.id))) {
+      throw new Error("Access denied: you must be assigned to the selected dossier to file evidence.");
     }
     const { registerDocument } = await import("./dms.server");
     return registerDocument(data);

@@ -38,7 +38,7 @@ The browser calls TanStack Start server functions for case and document operatio
 1. A user opens a dossier and submits a document. The server checks access and computes a SHA-256 digest for the new version.
 2. The selected storage backend saves the original bytes. The registry records the file's storage location, version and digest. In cloud-required mode, an unavailable Supabase backend causes the operation to report an error.
 3. The OCR pipeline extracts a digital PDF's text or sends supported scans to the configured OCR provider. Authorized users can inspect the extracted text and the document intelligence results.
-4. On download, the server checks access and recalculates SHA-256 from the stored bytes. A mismatch blocks delivery and records a tamper alert.
+4. Use **Documents → Download** (or **Detail → Download & Verify File** for a specific revision). The server checks dossier and document access, retrieves cloud evidence directly from the private vault, and recalculates SHA-256. Only the original verified bytes are delivered to the browser using the original filename. A missing object or digest mismatch blocks delivery; no replacement evidence is generated.
 5. Where enabled, the server relay can notarize the hash of a verified cloud upload. Users can also initiate manual notarization with MetaMask. Sepolia records the digest and privacy-safe metadata while the document bytes stay in storage.
 
 ## Run the local demo
@@ -71,7 +71,7 @@ Supabase mode keeps the registry in PostgreSQL and document bytes in the private
 3. For an empty **demo** registry only, run `npm run cloud:init:demo` once. This seeds synthetic data and preserves an existing active registry. Then run `npm run doctor:env` and start the app with `npm run dev`. Once configured, Windows users can launch it with `Start-Project2-Windows.cmd`.
 4. Upload a new synthetic PDF to a dossier. Look for **Supabase upload confirmed** in the app, then verify the object in **Storage → evidence-vault → vigil/cases/** and its metadata in **Table Editor → vigil_documents**. The active registry snapshot is in `vigil_registry_snapshot`.
 
-Existing local PDFs remain under `.data/` until explicitly migrated or re-uploaded. See the [cloud storage setup and troubleshooting guide](docs/cloud-storage-setup.md) and [Supabase schema](supabase/schema.sql).
+Existing local PDFs remain under `.data/` until explicitly migrated or re-uploaded. Fresh local demo registries contain valid, explicitly synthetic PDFs. An existing sealed file is never silently replaced; old damaged or missing originals require recovery from a trusted backup or a new revision. See the [cloud storage setup and troubleshooting guide](docs/cloud-storage-setup.md) and [Supabase schema](supabase/schema.sql).
 
 ## Sepolia notarization
 

@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { createSyntheticPdf } from "../src/lib/synthetic-pdf.server";
 
 async function login(page: Page, email: string, password: string) {
   await page.addInitScript(() => {
@@ -89,4 +90,33 @@ test("verified document downloads the original bytes to the browser", async ({ p
   expect(bytes.length).toBeGreaterThan(0);
   expect(createHash("sha256").update(bytes).digest("hex")).toBe(expectedHash);
   expect(download.suggestedFilename()).toMatch(/\.pdf$/i);
+});
+
+
+test("fresh genuine PDF uploads and downloads byte-for-byte from the registry", async ({ page }) => {
+  test.setTimeout(120_000);
+  await login(page, "admin@vigil.os", "admin123");
+  await page.goto("/cases");
+  await page.getByRole("link").filter({ has: page.getByRole("heading", { name: /Operation Silver Spoke/i }) }).click();
+  await expect(page.getByRole("heading", { name: /Operation Silver Spoke/i })).toBeVisible();
+  const bytes = createSyntheticPdf(["SYNTHETIC E2E DOCUMENT", "Round-trip verification of the original PDF bytes"]);
+  const title = "Browser PDF Round Trip " + Date.now();
+  const filename = "Browser_Original.pdf";
+  await page.locator('input[type="file"]').setInputFiles({ name: filename, mimeType: "application/pdf", buffer: bytes });
+  await page.getByLabel("Document Title", { exact: true }).fill(title);
+  await page.getByRole("button", { name: /Seal & File Record/ }).click();
+  await expect(page.getByText(title, { exact: true })).toBeVisible({ timeout: 75_000 });
+  await page.goto("/documents");
+  const row = page.getByRole("row").filter({ hasText: title });
+  await expect(row).toBeVisible();
+  const pendingDownload = page.waitForEvent("download");
+  await row.getByRole("button", { name: "Download " + title, exact: true }).click();
+  const downloaded = await pendingDownload;
+  expect(await downloaded.failure()).toBeNull();
+  expect(downloaded.suggestedFilename()).toBe(filename);
+  const filePath = await downloaded.path();
+  expect(filePath).toBeTruthy();
+  const actual = await readFile(filePath!);
+  expect(actual.equals(bytes)).toBe(true);
+  expect(createHash("sha256").update(actual).digest("hex")).toBe(createHash("sha256").update(bytes).digest("hex"));
 });
