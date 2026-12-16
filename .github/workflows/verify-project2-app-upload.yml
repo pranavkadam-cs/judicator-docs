@@ -32,6 +32,8 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm install --no-audit --no-fund
+      - name: Confirm cloud-required desktop launcher readiness
+        run: npm run cloud:check
       - name: Save synthetic PDF through application service and verify cloud bytes
         run: npx tsx scripts/verify-project2-app-upload.mts
       - name: Create two synthetic dossiers and test cloud workflow

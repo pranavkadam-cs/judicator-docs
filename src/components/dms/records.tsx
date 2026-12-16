@@ -78,6 +78,7 @@ export function IntakeForm({
   const { actor } = useActor();
   const refresh = useRefreshSnapshot();
   const file = useServerFn(fileDocument);
+  const [cloudReceipt, setCloudReceipt] = useState<{ objectKey: string; sha256: string } | null>(null);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<DocCategory>("FIR");
   const [classification, setClassification] = useState<Classification>("CONFIDENTIAL");
@@ -117,6 +118,7 @@ export function IntakeForm({
       return;
     }
     setUploadError("");
+    setCloudReceipt(null);
     if (payload.size === 0 || payload.size > 50 * 1024 * 1024) {
       setUploadError("Choose a nonempty file no larger than 50 MiB.");
       return;
@@ -182,6 +184,7 @@ export function IntakeForm({
           duration: 12000,
         });
       } else {
+        setCloudReceipt({ objectKey: result.objectKey, sha256: result.sha256 });
         toast.success("Supabase upload confirmed", {
           description: "Original file saved in private evidence-vault; metadata saved in the cloud registry.",
           duration: 6500,
@@ -286,6 +289,14 @@ export function IntakeForm({
         </label>
         {uploadError && (
           <p role="alert" className="sm:col-span-2 rounded border border-destructive/40 p-3 text-sm text-destructive">{uploadError}</p>
+        )}
+        {cloudReceipt && (
+          <div role="status" className="sm:col-span-2 rounded border border-seal/40 p-3 text-xs space-y-1">
+            <p className="font-bold text-seal">Verified upload saved to Supabase Cloud</p>
+            <p>Bucket: evidence-vault</p>
+            <p className="font-mono break-all">Object: {cloudReceipt.objectKey}</p>
+            <p className="font-mono break-all">SHA-256: {cloudReceipt.sha256}</p>
+          </div>
         )}
         {uploadStep && (
           <div className="sm:col-span-2 flex items-center gap-2 rounded-xs border border-primary/40 bg-primary/10 px-2.5 py-1.5 font-mono text-[11px] text-primary">

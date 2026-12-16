@@ -5,7 +5,7 @@ import { getSupabaseConfig, getSupabaseAdminClient } from "../src/lib/supabase";
 import { loadRegistry, storageMode } from "../src/lib/registry.server";
 import { registerDocument, downloadDocumentWithIntegrity } from "../src/lib/dms.server";
 import { createSyntheticPdf } from "../src/lib/synthetic-pdf.server";
-import { deleteLocalFile } from "../src/lib/storage.server";
+import { deleteLocalFile, readLocalFile } from "../src/lib/storage.server";
 import { downloadFromSupabaseStorage } from "../src/lib/supabase-storage.server";
 import { loadRegistryFromSupabase } from "../src/lib/supabase-db.server";
 
@@ -25,7 +25,7 @@ const admin = registry.users.find(u => u.id === "usr-admin-001" && u.role === "A
 assert(admin, "Expected synthetic demonstration admin");
 const caseId = "case-8891";
 assert(registry.cases.some(c => c.id === caseId), "Expected synthetic demonstration case");
-const title = "SYNTHETIC DEMO — Valid PDF original-byte verification v2";
+const title = "SYNTHETIC DEMO — Cloud-only verified PDF upload v3";
 const bytes = createSyntheticPdf([
   "Vigil.OS SYNTHETIC DEMO - Cloud PDF round trip",
   "Original bytes, private storage, and digest verification",
@@ -42,6 +42,7 @@ if (!doc) {
   });
   assert.equal(result.storage,"supabase");
   assert.equal(result.sha256,digest);
+  assert.equal(await readLocalFile(result.objectKey), null, "Cloud uploads must not create a local evidence copy");
   doc = result.document;
 }
 assert.equal(doc.storage,"supabase");

@@ -22,7 +22,7 @@ let remoteRegistryLoaded = false;
 
 /** Project 2 is cloud-required, including when an older .env omits the flag. */
 export function requiresCloudRegistry(): boolean {
-  if (process.env.NODE_ENV === "test") return false;
+  if (process.env.NODE_ENV === "test" || process.env.VIGIL_DEMO_MODE === "1") return false;
   return process.env.VIGIL_REQUIRE_CLOUD === "1" ||
     /^https:\/\/ilkmkypizmvuxsivzada\.supabase\.co\/?$/i.test((process.env.SUPABASE_URL || "").trim());
 }
@@ -93,7 +93,7 @@ export async function loadRegistry(): Promise<Registry> {
   }
 
   // Priority 3: S3
-  if (s3Configured()) {
+  if (process.env.VIGIL_DEMO_MODE !== "1" && s3Configured()) {
     const remote = await readJson<Registry>(REGISTRY_KEY);
     if (remote && Array.isArray(remote.cases)) {
       memory = remote;
@@ -157,7 +157,7 @@ export async function saveRegistry(reg: Registry): Promise<void> {
     throw new Error("Cloud-required mode refuses a local-only registry write.");
   }
   const localWritten = await saveToFile(reg);
-  if (s3Configured()) {
+  if (process.env.VIGIL_DEMO_MODE !== "1" && s3Configured()) {
     const ok = await writeJson(REGISTRY_KEY, reg);
     if (!ok) throw new Error("Could not persist the registry to the linked S3 bucket.");
     return;
@@ -166,6 +166,7 @@ export async function saveRegistry(reg: Registry): Promise<void> {
 }
 
 export function storageMode(): "supabase" | "google-cloud" | "s3" | "local" {
+  if (process.env.VIGIL_DEMO_MODE === "1") return "local";
   if (isSupabaseConfigured() && remoteRegistryLoaded) {
     return "supabase";
   }

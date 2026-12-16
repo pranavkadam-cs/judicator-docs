@@ -371,40 +371,32 @@ export async function registerDocument(input: {
   const mimeType = input.mimeType || (originalFileName.toLowerCase().endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
   const finalSize = fileBuffer.length;
 
-  // Persist original file to local storage (before OCR, ensuring forensic custody)
-  await saveLocalFile(objectKey, fileBuffer);
-
-  // Persist case file to Supabase Storage Vault
+  // Supabase is the authoritative byte store in cloud mode. Do not depend
+  // on a writable laptop disk or leave local-only copies of cloud evidence.
+  const cloudMode = storageMode() === "supabase";
   let supabaseUpload: { fileUri?: string | undefined; name: string } | null = null;
-  if (storageMode() === "supabase" && isSupabaseStorageConfigured() && process.env["NODE_ENV"] !== "test") {
-    try {
-      const sbResult = await uploadToSupabaseStorage(
-        objectKey,
-        fileBuffer,
-        mimeType,
-      );
-      if (sbResult.success) {
-        supabaseUpload = {
-          fileUri: sbResult.publicUrl || sbResult.signedUrl,
-          name: sbResult.objectKey,
-        };
-      }
-    } catch (sbErr: any) {
-      console.warn(`[Vigil.OS] Supabase Storage upload note: ${sbErr.message}`);
+  if (cloudMode) {
+    if (!isSupabaseStorageConfigured()) throw new Error("Supabase storage is not configured; file was not registered.");
+    const sbResult = await uploadToSupabaseStorage(objectKey, fileBuffer, mimeType);
+    if (!sbResult.success) {
+      throw new Error("Private Supabase evidence upload failed. Verify the private bucket, server key, file size, and connectivity. File was not registered.");
     }
-  }
-
-  // A cloud-backed registry must not claim success when the underlying
-  // private evidence object failed to upload. Do not mix cloud metadata
-  // with an inaccessible local-only file.
-  if (storageMode() === "supabase" && process.env["NODE_ENV"] !== "test" && !supabaseUpload) {
-    await deleteLocalFile(objectKey).catch(() => null);
-    throw new Error("Private Supabase evidence upload failed. File was not registered.");
+    // Retrieve the just-created object and independently verify the exact
+    // original bytes before committing metadata or displaying success.
+    const saved = await downloadFromSupabaseStorage(objectKey);
+    if (!saved || saved.buffer.length !== finalSize || !safeCompareHashes(saved.sha256, authoritativeHash)) {
+      await deleteFromSupabaseStorage(objectKey).catch(() => false);
+      throw new Error("Supabase could not verify the uploaded original. No document was registered; please retry.");
+    }
+    supabaseUpload = { name: sbResult.objectKey };
+  } else {
+    // Explicit local demo or legacy provider, never a fallback from a failed cloud upload.
+    await saveLocalFile(objectKey, fileBuffer);
   }
 
   // Persist case file to Google Cloud Storage infrastructure
   let cloudUpload: { fileUri: string; name: string } | null = null;
-  if (isGoogleCloudStorageConfigured() && process.env["NODE_ENV"] !== "test") {
+  if (!cloudMode && isGoogleCloudStorageConfigured() && process.env["NODE_ENV"] !== "test" && process.env.VIGIL_DEMO_MODE !== "1") {
     try {
       const gcsResult = await uploadToGoogleCloud(
         objectKey,
@@ -423,7 +415,7 @@ export async function registerDocument(input: {
     }
   }
 
-  const signed = supabaseUpload || cloudUpload ? null : await signUpload(objectKey).catch(() => null);
+  const signed = supabaseUpload || cloudUpload || process.env.VIGIL_DEMO_MODE === "1" ? null : await signUpload(objectKey).catch(() => null);
   const activeStorage = supabaseUpload
     ? "supabase"
     : cloudUpload
@@ -481,11 +473,9 @@ export async function registerDocument(input: {
       existing.updatedAt = now;
       existing.status = "SEALED";
       existing.storage = activeStorage;
-      if (activeCloudUri) {
-        existing.cloud_uri = activeCloudUri;
-        existing.cloud_name = activeCloudName;
-        existing.cloud_project = activeCloudProject;
-      }
+      existing.cloud_uri = activeCloudUri;
+      existing.cloud_name = activeCloudName;
+      existing.cloud_project = activeCloudProject;
       existing.ocr_status = ocrResult.status;
       existing.ocr_text = ocrResult.text;
       existing.ocr_language = ocrResult.language;

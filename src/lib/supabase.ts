@@ -42,6 +42,7 @@ export interface SupabaseConfig {
 }
 
 export function getSupabaseConfig(): SupabaseConfig | null {
+  if (process.env.VIGIL_DEMO_MODE === "1") return null;
   loadEnv();
   const url = process.env["SUPABASE_URL"] || "";
   // Prefer current credentials. An old compatibility alias must NEVER

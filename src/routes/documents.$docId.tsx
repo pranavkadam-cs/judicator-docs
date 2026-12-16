@@ -412,7 +412,9 @@ function DocumentDetailsPage() {
             <div>
               <Label>Storage Subsystem</Label>
               <dd className="mt-1 text-foreground font-mono">
-                {doc.storage === "google-cloud" ? (
+                {doc.storage === "supabase" ? (
+                  <span className="text-seal font-bold">Supabase Cloud · Private evidence-vault</span>
+                ) : doc.storage === "google-cloud" ? (
                   <span className="text-primary font-bold inline-flex items-center gap-1">
                     ☁ Google Cloud Storage (Project: {doc.cloud_project || "324957553228"})
                   </span>
@@ -481,6 +483,13 @@ function DocumentDetailsPage() {
               </span>
             </div>
 
+            {doc.storage === "supabase" && current && (
+              <div className="rounded border border-seal/40 bg-seal/5 p-3 text-xs space-y-1">
+                <span className="font-bold text-seal">Stored in Supabase Cloud</span>
+                <p className="font-mono">Bucket: evidence-vault</p>
+                <p className="font-mono break-all">Object: {current.objectKey}</p>
+              </div>
+            )}
             {doc.storage === "google-cloud" && (
               <div className="flex flex-wrap items-center justify-between text-[11px] font-mono text-primary/90 pt-1.5 border-t border-border/50">
                 <span>☁ Google Cloud Resource: {doc.cloud_name || current?.cloud_name || "Synced on intake"}</span>

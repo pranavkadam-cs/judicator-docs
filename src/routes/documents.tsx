@@ -202,6 +202,7 @@ function DocumentsPage() {
                               <span>{doc.category}</span>
                               <span>·</span>
                               <span>{doc.currentVersion}</span>
+                              <span className={doc.storage === "supabase" ? "font-semibold text-seal" : "text-muted-foreground"}>{doc.storage === "supabase" ? "Supabase Cloud" : doc.storage === "local" ? "Local demo" : doc.storage}</span>
                               {doc.tags?.map((t) => (
                                 <span key={t} className="text-primary font-mono">#{t}</span>
                               ))}

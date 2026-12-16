@@ -34,23 +34,11 @@ export function isSupabaseStorageConfigured(): boolean {
  */
 async function ensureBucketExists(): Promise<boolean> {
   const config = getSupabaseConfig();
-  if (!config) return false;
-
   const client = getSupabaseAdminClient();
-  if (!client) return false;
-
+  if (!config || !client) return false;
   try {
-    const { data: buckets } = await client.storage.listBuckets();
-    if (buckets && buckets.some((b) => b.name === config.bucket || b.id === config.bucket)) {
-      return true;
-    }
-    // Attempt to create bucket (allowedMimeTypes: null = accept any format)
-    const { error } = await client.storage.createBucket(config.bucket, {
-      public: false,
-      fileSizeLimit: 52428800, // 50MB
-      allowedMimeTypes: null,
-    });
-    return !error;
+    const { data, error } = await client.storage.getBucket(config.bucket);
+    return !error && data?.public === false;
   } catch {
     return false;
   }
@@ -79,7 +67,9 @@ export async function uploadToSupabaseStorage(
   const cleanPath = objectKey.replace(/^[/\\]+/, "");
 
   try {
-    await ensureBucketExists();
+    if (!(await ensureBucketExists())) {
+      throw new Error("The configured evidence vault is missing, inaccessible, or not private.");
+    }
 
     const { error: uploadError } = await client.storage
       .from(config.bucket)

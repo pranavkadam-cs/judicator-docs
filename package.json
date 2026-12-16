@@ -4,7 +4,9 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
-    "dev": "vite dev",
+    "dev": "node scripts/start-dev.mjs",
+    "dev:demo": "node scripts/start-dev.mjs --demo",
+    "cloud:check": "node scripts/start-dev.mjs --check",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",

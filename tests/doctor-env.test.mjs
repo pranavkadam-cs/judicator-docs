@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { cloudLaunchConfig, verifyCloudReady } from "../scripts/start-dev.mjs";
 
 const program = resolve("scripts/doctor-local-env.mjs");
 const base = [
@@ -65,4 +66,24 @@ test("missing local Sepolia address uses verified contract instead of suggesting
   assert.match(r.stdout, /INFO: Using the existing verified Sepolia contract/);
   assert.match(r.stdout, /OK: Effective deployed Sepolia contract address/);
   assert.doesNotMatch(r.stdout + r.stderr, /sb_secret_OLD_FAKE_TOKEN/);
+});
+
+
+test("normal launcher refuses missing credentials and a different project", () => {
+  assert.throws(() => cloudLaunchConfig({}), /server key is missing/);
+  assert.throws(() => cloudLaunchConfig({ SUPABASE_URL: "https://other.invalid", SUPABASE_SECRET_KEY: "sb_secret_FAKE" }), /different Supabase project/);
+  assert.throws(() => cloudLaunchConfig({ SUPABASE_SECRET_KEY: "sb_publishable_FAKE" }), /not a Supabase secret/);
+  const cfg = cloudLaunchConfig({ SUPABASE_SECRET_KEY: "sb_secret_FAKE_TEST_ONLY" });
+  assert.equal(cfg.bucket, "evidence-vault");
+  assert.equal(cfg.url, "https://ilkmkypizmvuxsivzada.supabase.co");
+});
+test("cloud startup requires private bucket and active registry", async () => {
+  const cfg = cloudLaunchConfig({ SUPABASE_SECRET_KEY: "sb_secret_FAKE_TEST_ONLY" });
+  const client = (bucketPublic, active) => ({
+    storage: { getBucket: async () => ({ data: { public: bucketPublic }, error: null }) },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: active ? { id: "active" } : null, error: null }) }) }) }),
+  });
+  await assert.rejects(verifyCloudReady(cfg, () => client(true, true)), /private evidence-vault/);
+  await assert.rejects(verifyCloudReady(cfg, () => client(false, false)), /active cloud registry/);
+  await verifyCloudReady(cfg, () => client(false, true));
 });

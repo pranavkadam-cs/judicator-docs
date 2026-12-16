@@ -52,7 +52,7 @@ npm ci
 npm run dev
 ```
 
-On Windows you can also launch `START-VIGIL.cmd`. Open [http://localhost:8080/login](http://localhost:8080/login). The local demo uses a JSON registry and file storage under `.data/`. You can try it without a Supabase account or wallet.
+For the cloud-connected project, launch `START-VIGIL.cmd` on Windows (or run `npm run dev` after configuring your private `.env`). Startup checks the private bucket and active registry before accepting any uploads. Open [http://localhost:8080/login](http://localhost:8080/login). An explicit offline demo is available using `npm run dev:demo`; its files remain in `.data/storage` and are **not** uploaded to Supabase.
 
 | Local demo role | Email | Password |
 | --- | --- | --- |
